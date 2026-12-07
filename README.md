@@ -88,10 +88,10 @@ News list format, one event per line:
 
 ## Changes
 
-- **v1, update 1 (07.12.2026)** — Ultimate: higher-timeframe EQH/EQL, CISD and order blocks with alerts; labels
+- **v1, update 1 (07.12.2026, TradingView version 2.0)** — Ultimate: higher-timeframe EQH/EQL, CISD and order blocks with alerts; labels
   spelled out (NY Open, Midday, Close, London, NY AM). Checklist: higher-timeframe FVG and equal highs/lows keep
   every open level (before, a newer one replaced an older open one); session and FVG targets in the data window.
-- **v1 (07.12.2026)** — first public release.
+- **v1 (07.12.2026, TradingView version 1.0)** — first public release.
 
 ## Install
 

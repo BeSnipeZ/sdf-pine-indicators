@@ -18,11 +18,11 @@ Every part can be switched on and off on its own, like the originals.
 | Session pivots, day / week / month high, low, mid | ICT Killzones & Pivots [TFO] | *Pivots & levels* |
 | Opening prices and timestamps NY Open (09:30) / Midday (12:00) / Close (16:00) | ICT Killzones & Pivots [TFO] | *Opening prices*, *Timestamps* |
 | Equal highs / lows | Equal Highs and Lows (OutofOptions) | *Show equal highs/lows* |
-| Equal highs / lows from a higher timeframe (M30 by default), e.g. on a 1-minute chart | new | *Equal highs & lows (HTF)* |
+| Equal highs / lows from higher timeframes (M30, H1, H4, D by default), e.g. on a 1-minute chart | new | *Equal highs & lows (HTF)* |
 | CISD levels | MSL- CISD | *CISD → Show levels* |
-| CISD from a higher timeframe (M15 by default) | new | *CISD (HTF)* |
-| Order blocks from a higher timeframe (H1 by default) | new | *Order blocks (HTF)* |
-| FVG / iFVG on up to five timeframes | FVG/iFVG (Nephew_Sam_), rebuilt | *Show FVG*, one switch per timeframe |
+| CISD from higher timeframes (M15, H1, H4, D by default) | new | *CISD (HTF)* |
+| Order blocks from higher timeframes (H1, H4, D by default; M15 available) | new | *Order blocks (HTF)* |
+| FVG / iFVG on up to five timeframes | FVG/iFVG (Nephew_Sam_), rebuilt | *Show FVG*, one switch per timeframe; *Keep closed-through FVGs as inverse FVGs* |
 | SMT divergence against a second index (ES by default), labelled **SMT long / SMT short** | new | *Show SMT* |
 | Consolidation ranges as white boxes | new | *Show consolidation* |
 | News lock around USD events | new | *Block entries around news* |
@@ -35,13 +35,14 @@ Stop goes beyond the sweep extreme; the target is the nearest untaken liquidity 
 the minimum R, otherwise a fixed R. Each signal fires a JSON alert
 (`{"ultimate":"long", "entry":…, "stop":…, "target":…}`) for automation.
 
-**Higher-timeframe levels** are display only, they do not change the signal:
+**Higher-timeframe levels** (each on up to four timeframes, one switch each) are display only, they do not change the signal:
 
 | Level | Rule | Removed when |
 |---|---|---|
 | HTF EQH / EQL | two swing highs (lows), 2 bars each side, within 0.1 × ATR(14), not traded through in between | price trades through |
 | HTF CISD | a candle closes above the open of the first candle of the last down run (bullish; bearish mirrored), and that run made the lowest low of the last 10 bars. The waiting level is dotted and only shown while a close through it would count; a confirmed one is frozen and labelled ▲ / ▼ | the last 3 per side are kept |
 | HTF order block | the last down candle before a candle that closes above its high (bullish), the last up candle before a close below its low (bearish) | a chart candle closes through the far side |
+| iFVG | an FVG that a candle of its own timeframe closed through; it flips colour, gets a dashed border and is labelled e.g. `1h iFVG` (a bullish gap closed below acts as resistance) | a candle of its timeframe closes back through the far side |
 
 Alerts (create one alert on *Any alert() function call*): confirmed HTF CISD (`15m CISD bullish at …`), swept HTF
 EQH/EQL (`Swept 30m EQH …`), broken session pivots, SMT, and the JSON signal.
@@ -88,6 +89,9 @@ News list format, one event per line:
 
 ## Changes
 
+- **v1, update 2 (07.12.2026, TradingView version 3.0)** — Ultimate: equal highs/lows, CISD and order blocks on up to
+  four higher timeframes at once (defaults M30/H1/H4/D, M15/H1/H4/D, H1/H4/D); confirmed CISDs keep the last 3 per
+  side; FVGs closed through on their own timeframe stay as inverse FVGs (iFVG) until closed back through.
 - **v1, update 1 (07.12.2026, TradingView version 2.0)** — Ultimate: higher-timeframe EQH/EQL, CISD and order blocks with alerts; labels
   spelled out (NY Open, Midday, Close, London, NY AM). Checklist: higher-timeframe FVG and equal highs/lows keep
   every open level (before, a newer one replaced an older open one); session and FVG targets in the data window.

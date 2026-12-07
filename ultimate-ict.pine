@@ -93,6 +93,7 @@ bool   showFVG = input.bool(true, "Show FVG", group = GF)
 int    fvgBack = input.int(300, "Max bars back to find FVGs", minval = 10, tooltip = "Counted in bars of each FVG's own timeframe", group = GF)
 int    boxLen  = input.int(20, "Length of boxes (bars)", minval = 1, group = GF)
 bool   fvgLbl  = input.bool(true, "Show labels", group = GF)
+bool   showIfvg = input.bool(true, "Keep closed-through FVGs as inverse FVGs (iFVG)", tooltip = "A gap closed through by a candle of its own timeframe flips color, is labelled \"1h iFVG\" and stays until a candle closes back through its far side", group = GF)
 color  fvgBull = input.color(color.new(#00E676, 90), "Bullish", inline = "FC", group = GF)
 color  fvgBear = input.color(color.new(#F23645, 90), "Bearish", inline = "FC", group = GF)
 
@@ -551,6 +552,7 @@ type Gap
     bool   bull
     string tf
     box    bx
+    bool   inv = false
 
 var array<Gap> gaps = array.new<Gap>()
 
@@ -564,9 +566,26 @@ gapsFor(bool on, string tfIn, string name) =>
         if n > 0
             for i = n - 1 to 0
                 Gap g = gaps.get(i)
-                if g.tf == name and (g.bull ? c1 < g.bot : c1 > g.top)
-                    g.bx.delete()
-                    gaps.remove(i)
+                if g.tf == name
+                    if not g.inv and (g.bull ? c1 < g.bot : c1 > g.top)
+                        // a candle of the gap's own timeframe closed through it: it turns into an inverse FVG
+                        // (a bullish gap closed below now acts as resistance, a bearish one closed above as support)
+                        if showIfvg
+                            g.inv := true
+                            color ic = g.bull ? fvgBear : fvgBull
+                            g.bx.set_bgcolor(ic)
+                            g.bx.set_text_color(color.new(ic, 0))
+                            g.bx.set_text(fvgLbl ? str.replace(name, "FVG", "iFVG") : "")
+                            g.bx.set_border_color(color.new(ic, 40))
+                            g.bx.set_border_style(line.style_dashed)
+                            g.bx.set_right(time + boxLen * tfMs)
+                        else
+                            g.bx.delete()
+                            gaps.remove(i)
+                    else if g.inv and (g.bull ? c1 > g.top : c1 < g.bot)
+                        // inverse FVG fails once a candle of its timeframe closes back through the far side
+                        g.bx.delete()
+                        gaps.remove(i)
         if (bU or bD) and age <= fvgBack
             float top = bU ? lo1 : lo3
             float bot = bU ? hi3 : hi1
@@ -854,13 +873,25 @@ if showStats and barstate.islast
     statRow(tb, 5, "Sum R", str.tostring(sum, "+0.0;-0.0"), sumCol)
     statRow(tb, 6, "t (edge at ≥ 2)", na(tst) ? "-" : str.tostring(tst, "0.00") + (math.abs(tst) < 2 ? "  no edge" : ""), tCol)
 
-// ───────────── Equal highs/lows from a higher timeframe (display only, not in the signal pool)
-// Same stack rule as the chart-timeframe EQH/EQL above, run on the HTF. Taken from the HTF bar after it closed
-// ([1] + lookahead_on), so nothing repaints. A line is removed once price trades through it.
+// ───────────── Higher-timeframe levels (display only, not in the signal pool)
+// Equal highs/lows, CISD and order blocks, each on up to four timeframes with its own switch, like the FVG part.
+// Every value is taken from the HTF bar after it closed ([1] + lookahead_on), so nothing repaints.
+
+// label tag of a timeframe: "15m ", "1h ", "4h ", "D "
+tfTag(string tf) =>
+    str.replace(fvgName(tf), "FVG", "")
+
+// ── Equal highs/lows
 string GEH = "Equal highs & lows (HTF)"
-bool   eqhOn   = input.bool(true, "Show HTF equal highs/lows", group = GEH)
-string eqhTf   = input.timeframe("30", "Timeframe", group = GEH)
-int    eqhKeep = input.int(6, "Keep last (each side)", minval = 1, group = GEH)
+bool   eq1On = input.bool(true, "", inline = "E1", group = GEH)
+string eq1Tf = input.timeframe("30", "Timeframe 1", inline = "E1", group = GEH)
+bool   eq2On = input.bool(true, "", inline = "E2", group = GEH)
+string eq2Tf = input.timeframe("60", "Timeframe 2", inline = "E2", group = GEH)
+bool   eq3On = input.bool(true, "", inline = "E3", group = GEH)
+string eq3Tf = input.timeframe("240", "Timeframe 3", inline = "E3", group = GEH)
+bool   eq4On = input.bool(true, "", inline = "E4", group = GEH)
+string eq4Tf = input.timeframe("D", "Timeframe 4", inline = "E4", group = GEH)
+int    eqhKeep = input.int(4, "Keep last (each side, per timeframe)", minval = 1, group = GEH)
 float  eqhTol  = input.float(0.1, "Tolerance x ATR", minval = 0, step = 0.05, group = GEH)
 
 // Two swing highs (lows), 2 bars each side, within tolerance x ATR(14) and not traded through in between.
@@ -896,51 +927,64 @@ eqStack(float tol) =>
         lSlT := time[2]
         loS  := sl
     [nH[1], nHt[1], nL[1], nLt[1]]
-[xH, xHt, xL, xLt] = request.security(syminfo.tickerid, eqhTf, eqStack(eqhTol), gaps = barmerge.gaps_on, lookahead = barmerge.lookahead_on)
 
-var array<line>  xHl = array.new<line>()
-var array<label> xHb = array.new<label>()
-var array<line>  xLl = array.new<line>()
-var array<label> xLb = array.new<label>()
-bool xShow = eqhOn and timeframe.in_seconds() < timeframe.in_seconds(eqhTf)
-string xTag = str.replace(fvgName(eqhTf), "FVG", "")
-if xShow and not na(xH)
-    xHl.push(line.new(xHt, xH, time, xH, xloc = xloc.bar_time, extend = extend.right, color = eqHiCol, style = line.style_dashed))
-    xHb.push(label.new(xHt, xH, xTag + "EQH", xloc = xloc.bar_time, style = label.style_label_lower_left, color = color(na), textcolor = cisdCol, size = size.tiny))
-    if xHl.size() > eqhKeep
-        xHl.shift().delete()
-        xHb.shift().delete()
-if xShow and not na(xL)
-    xLl.push(line.new(xLt, xL, time, xL, xloc = xloc.bar_time, extend = extend.right, color = eqLoCol, style = line.style_dashed))
-    xLb.push(label.new(xLt, xL, xTag + "EQL", xloc = xloc.bar_time, style = label.style_label_upper_left, color = color(na), textcolor = cisdCol, size = size.tiny))
-    if xLl.size() > eqhKeep
-        xLl.shift().delete()
-        xLb.shift().delete()
-// taken = price traded through the level
-if xHl.size() > 0
-    for i = xHl.size() - 1 to 0
-        if high > xHl.get(i).get_y1()
-            if pivAlert
-                alert("Swept " + xTag + "EQH " + str.tostring(xHl.get(i).get_y1()), alert.freq_once_per_bar)
-            xHl.remove(i).delete()
-            xHb.remove(i).delete()
-if xLl.size() > 0
-    for i = xLl.size() - 1 to 0
-        if low < xLl.get(i).get_y1()
-            if pivAlert
-                alert("Swept " + xTag + "EQL " + str.tostring(xLl.get(i).get_y1()), alert.freq_once_per_bar)
-            xLl.remove(i).delete()
-            xLb.remove(i).delete()
+// one call per timeframe: own request, own drawings (var state is per call site)
+eqHtf(bool on, string tf) =>
+    [xH, xHt, xL, xLt] = request.security(syminfo.tickerid, tf, eqStack(eqhTol), gaps = barmerge.gaps_on, lookahead = barmerge.lookahead_on)
+    var array<line>  hl = array.new<line>()
+    var array<label> hb = array.new<label>()
+    var array<line>  ll = array.new<line>()
+    var array<label> lb = array.new<label>()
+    bool   show = on and timeframe.in_seconds() < timeframe.in_seconds(tf)
+    string tag  = tfTag(tf)
+    if show and not na(xH)
+        hl.push(line.new(xHt, xH, time, xH, xloc = xloc.bar_time, extend = extend.right, color = eqHiCol, style = line.style_dashed))
+        hb.push(label.new(xHt, xH, tag + "EQH", xloc = xloc.bar_time, style = label.style_label_lower_left, color = color(na), textcolor = cisdCol, size = size.tiny))
+        if hl.size() > eqhKeep
+            hl.shift().delete()
+            hb.shift().delete()
+    if show and not na(xL)
+        ll.push(line.new(xLt, xL, time, xL, xloc = xloc.bar_time, extend = extend.right, color = eqLoCol, style = line.style_dashed))
+        lb.push(label.new(xLt, xL, tag + "EQL", xloc = xloc.bar_time, style = label.style_label_upper_left, color = color(na), textcolor = cisdCol, size = size.tiny))
+        if ll.size() > eqhKeep
+            ll.shift().delete()
+            lb.shift().delete()
+    // taken = price traded through the level
+    if hl.size() > 0
+        for i = hl.size() - 1 to 0
+            if high > hl.get(i).get_y1()
+                if pivAlert
+                    alert("Swept " + tag + "EQH " + str.tostring(hl.get(i).get_y1()), alert.freq_once_per_bar)
+                hl.remove(i).delete()
+                hb.remove(i).delete()
+    if ll.size() > 0
+        for i = ll.size() - 1 to 0
+            if low < ll.get(i).get_y1()
+                if pivAlert
+                    alert("Swept " + tag + "EQL " + str.tostring(ll.get(i).get_y1()), alert.freq_once_per_bar)
+                ll.remove(i).delete()
+                lb.remove(i).delete()
 
-// ───────────── CISD from a higher timeframe (display only)
+eqHtf(eq1On, eq1Tf)
+eqHtf(eq2On, eq2Tf)
+eqHtf(eq3On, eq3Tf)
+eqHtf(eq4On, eq4Tf)
+
+// ── CISD
 // Bullish CISD: an HTF candle closes above the open of the first candle of the last down run, and that run made
 // the lowest low of the last N HTF bars (so a shift after a real leg, not every two-candle wiggle). Bearish mirrored.
 // The open level waits as a dotted line; once it is closed through, the line freezes and gets a ▲ / ▼ label.
 string GCH = "CISD (HTF)"
-bool   chOn   = input.bool(true, "Show HTF CISD", group = GCH)
-string chTf   = input.timeframe("15", "Timeframe", group = GCH)
-int    chLen  = input.int(10, "Run must make an N-bar extreme", minval = 2, group = GCH)
-int    chKeep = input.int(3, "Keep last (each side)", minval = 1, group = GCH)
+bool   ch1On = input.bool(true, "", inline = "C1", group = GCH)
+string ch1Tf = input.timeframe("15", "Timeframe 1", inline = "C1", group = GCH)
+bool   ch2On = input.bool(true, "", inline = "C2", group = GCH)
+string ch2Tf = input.timeframe("60", "Timeframe 2", inline = "C2", group = GCH)
+bool   ch3On = input.bool(true, "", inline = "C3", group = GCH)
+string ch3Tf = input.timeframe("240", "Timeframe 3", inline = "C3", group = GCH)
+bool   ch4On = input.bool(true, "", inline = "C4", group = GCH)
+string ch4Tf = input.timeframe("D", "Timeframe 4", inline = "C4", group = GCH)
+int    chLen   = input.int(10, "Run must make an N-bar extreme", minval = 2, group = GCH)
+int    chKeep  = input.int(3, "Keep last (each side, per timeframe)", minval = 1, group = GCH)
 bool   chAlert = input.bool(true, "Alert confirmed HTF CISD", tooltip = "alert() text \"15m CISD bullish at 26439.75\"", group = GCH)
 
 cisdHtf(int len) =>
@@ -985,21 +1029,12 @@ cisdHtf(int len) =>
     float bP = not na(bLvl) and bLo <= lo ? bLvl : na
     float sP = not na(sLvl) and sHi >= hi ? sLvl : na
     [bP[1], bT[1], sP[1], sT[1], bF[1], bFt[1], sF[1], sFt[1]]
-[cB, cBt, cS, cSt, cBf, cBft, cSf, cSft] = request.security(syminfo.tickerid, chTf, cisdHtf(chLen), lookahead = barmerge.lookahead_on)
 
-bool   chShow = chOn and timeframe.in_seconds() < timeframe.in_seconds(chTf)
-string chTag  = str.replace(fvgName(chTf), "FVG", "CISD")
-var line  chBp  = na
-var label chBpl = na
-var line  chSp  = na
-var label chSpl = na
-var array<line>  chDone  = array.new<line>()
-var array<label> chDoneL = array.new<label>()
 // pending level: one line per side, moved when the HTF starts a new run
-pend(line ln, label lb, float y, int t, string txt, bool up) =>
+pend(line ln, label lb, float y, int t, string txt, bool up, bool show) =>
     line  l = ln
     label b = lb
-    if na(y) or not chShow
+    if na(y) or not show
         l.delete()
         b.delete()
         l := na
@@ -1012,35 +1047,62 @@ pend(line ln, label lb, float y, int t, string txt, bool up) =>
         l.set_xy2(time, y)
         b.set_xy(t, y)
     [l, b]
-[nBp, nBpl] = pend(chBp, chBpl, cB, cBt, chTag, true)
-chBp  := nBp
-chBpl := nBpl
-[nSp, nSpl] = pend(chSp, chSpl, cS, cSt, chTag, false)
-chSp  := nSp
-chSpl := nSpl
-// confirmed shift: frozen line from the run's open to the close through it
-if chShow and not na(cBft) and cBft != nz(cBft[1])
-    chDone.push(line.new(cBft, cBf, time, cBf, xloc = xloc.bar_time, color = cisdCol, width = 2))
-    chDoneL.push(label.new(time, cBf, chTag + " ▲", xloc = xloc.bar_time, style = label.style_label_left, color = color(na), textcolor = cisdCol, size = size.small))
-    if chAlert
-        alert(chTag + " bullish at " + str.tostring(cBf), alert.freq_once_per_bar)
-if chShow and not na(cSft) and cSft != nz(cSft[1])
-    chDone.push(line.new(cSft, cSf, time, cSf, xloc = xloc.bar_time, color = cisdCol, width = 2))
-    chDoneL.push(label.new(time, cSf, chTag + " ▼", xloc = xloc.bar_time, style = label.style_label_left, color = color(na), textcolor = cisdCol, size = size.small))
-    if chAlert
-        alert(chTag + " bearish at " + str.tostring(cSf), alert.freq_once_per_bar)
-while chDone.size() > 2 * chKeep
-    chDone.shift().delete()
-    chDoneL.shift().delete()
 
-// ───────────── Order blocks from a higher timeframe (display only)
+chHtf(bool on, string tf) =>
+    [cB, cBt, cS, cSt, cBf, cBft, cSf, cSft] = request.security(syminfo.tickerid, tf, cisdHtf(chLen), lookahead = barmerge.lookahead_on)
+    bool   show = on and timeframe.in_seconds() < timeframe.in_seconds(tf)
+    string tag  = tfTag(tf) + "CISD"
+    var line  bp  = na
+    var label bpl = na
+    var line  sp  = na
+    var label spl = na
+    var array<line>  doneU  = array.new<line>()
+    var array<label> doneUL = array.new<label>()
+    var array<line>  doneD  = array.new<line>()
+    var array<label> doneDL = array.new<label>()
+    [nBp, nBpl] = pend(bp, bpl, cB, cBt, tag, true, show)
+    bp  := nBp
+    bpl := nBpl
+    [nSp, nSpl] = pend(sp, spl, cS, cSt, tag, false, show)
+    sp  := nSp
+    spl := nSpl
+    // confirmed shift: frozen line from the run's open to the close through it
+    if show and not na(cBft) and cBft != nz(cBft[1])
+        doneU.push(line.new(cBft, cBf, time, cBf, xloc = xloc.bar_time, color = cisdCol, width = 2))
+        doneUL.push(label.new(time, cBf, tag + " ▲", xloc = xloc.bar_time, style = label.style_label_left, color = color(na), textcolor = cisdCol, size = size.small))
+        if chAlert
+            alert(tag + " bullish at " + str.tostring(cBf), alert.freq_once_per_bar)
+    if show and not na(cSft) and cSft != nz(cSft[1])
+        doneD.push(line.new(cSft, cSf, time, cSf, xloc = xloc.bar_time, color = cisdCol, width = 2))
+        doneDL.push(label.new(time, cSf, tag + " ▼", xloc = xloc.bar_time, style = label.style_label_left, color = color(na), textcolor = cisdCol, size = size.small))
+        if chAlert
+            alert(tag + " bearish at " + str.tostring(cSf), alert.freq_once_per_bar)
+    while doneU.size() > chKeep
+        doneU.shift().delete()
+        doneUL.shift().delete()
+    while doneD.size() > chKeep
+        doneD.shift().delete()
+        doneDL.shift().delete()
+
+chHtf(ch1On, ch1Tf)
+chHtf(ch2On, ch2Tf)
+chHtf(ch3On, ch3Tf)
+chHtf(ch4On, ch4Tf)
+
+// ── Order blocks
 // Bullish OB: the last down candle before a candle that closes above its high. Bearish: the last up candle before
 // a close below its low (same rule as the checklist's HTF OB). The box runs right until a chart candle closes
 // through the far side.
 string GOB = "Order blocks (HTF)"
-bool   obOn   = input.bool(true, "Show order blocks", group = GOB)
-string obTf   = input.timeframe("60", "Timeframe", group = GOB)
-int    obKeep = input.int(3, "Keep last (each side)", minval = 1, group = GOB)
+bool   ob1On = input.bool(true, "", inline = "O1", group = GOB)
+string ob1Tf = input.timeframe("60", "Timeframe 1", inline = "O1", group = GOB)
+bool   ob2On = input.bool(true, "", inline = "O2", group = GOB)
+string ob2Tf = input.timeframe("240", "Timeframe 2", inline = "O2", group = GOB)
+bool   ob3On = input.bool(true, "", inline = "O3", group = GOB)
+string ob3Tf = input.timeframe("D", "Timeframe 3", inline = "O3", group = GOB)
+bool   ob4On = input.bool(false, "", inline = "O4", group = GOB)
+string ob4Tf = input.timeframe("15", "Timeframe 4", inline = "O4", group = GOB)
+int    obKeep = input.int(3, "Keep last (each side, per timeframe)", minval = 1, group = GOB)
 color  obBull = input.color(color.new(#2962FF, 85), "Bullish", inline = "OC", group = GOB)
 color  obBear = input.color(color.new(#FF9800, 85), "Bearish", inline = "OC", group = GOB)
 
@@ -1060,29 +1122,35 @@ obHtf() =>
         sBot := low[1]
         sT   := time[1]
     [bTop[1], bBot[1], bT[1], sTop[1], sBot[1], sT[1]]
-[oBt, oBb, oBtm, oSt, oSb, oStm] = request.security(syminfo.tickerid, obTf, obHtf(), gaps = barmerge.gaps_on, lookahead = barmerge.lookahead_on)
 
-bool   obShow = obOn and timeframe.in_seconds() <= timeframe.in_seconds(obTf)
-string obTag  = str.replace(fvgName(obTf), "FVG", "OB")
-var array<box> obU = array.new<box>()
-var array<box> obD = array.new<box>()
-if obShow and not na(oBt)
-    obU.push(box.new(oBtm, oBt, time, oBb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBull, border_color = color(na), text = obTag + "+", text_size = size.tiny, text_halign = text.align_left, text_color = color.new(obBull, 0)))
-    if obU.size() > obKeep
-        obU.shift().delete()
-if obShow and not na(oSt)
-    obD.push(box.new(oStm, oSt, time, oSb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBear, border_color = color(na), text = obTag + "-", text_size = size.tiny, text_halign = text.align_left, text_color = color.new(obBear, 0)))
-    if obD.size() > obKeep
-        obD.shift().delete()
-// invalid = a chart candle closes through the far side
-if obU.size() > 0
-    for i = obU.size() - 1 to 0
-        if close < obU.get(i).get_bottom()
-            obU.remove(i).delete()
-if obD.size() > 0
-    for i = obD.size() - 1 to 0
-        if close > obD.get(i).get_top()
-            obD.remove(i).delete()
+obDraw(bool on, string tf) =>
+    [oBt, oBb, oBtm, oSt, oSb, oStm] = request.security(syminfo.tickerid, tf, obHtf(), gaps = barmerge.gaps_on, lookahead = barmerge.lookahead_on)
+    bool   show = on and timeframe.in_seconds() <= timeframe.in_seconds(tf)
+    string tag  = tfTag(tf) + "OB"
+    var array<box> up = array.new<box>()
+    var array<box> dn = array.new<box>()
+    if show and not na(oBt)
+        up.push(box.new(oBtm, oBt, time, oBb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBull, border_color = color(na), text = tag + "+", text_size = size.tiny, text_halign = text.align_left, text_color = color.new(obBull, 0)))
+        if up.size() > obKeep
+            up.shift().delete()
+    if show and not na(oSt)
+        dn.push(box.new(oStm, oSt, time, oSb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBear, border_color = color(na), text = tag + "-", text_size = size.tiny, text_halign = text.align_left, text_color = color.new(obBear, 0)))
+        if dn.size() > obKeep
+            dn.shift().delete()
+    // invalid = a chart candle closes through the far side
+    if up.size() > 0
+        for i = up.size() - 1 to 0
+            if close < up.get(i).get_bottom()
+                up.remove(i).delete()
+    if dn.size() > 0
+        for i = dn.size() - 1 to 0
+            if close > dn.get(i).get_top()
+                dn.remove(i).delete()
+
+obDraw(ob1On, ob1Tf)
+obDraw(ob2On, ob2Tf)
+obDraw(ob3On, ob3Tf)
+obDraw(ob4On, ob4Tf)
 
 // ───────────── Signature
 bool showSig = input.bool(true, "Show signature", group = "Signature")

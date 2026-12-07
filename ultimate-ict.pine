@@ -24,23 +24,23 @@ bool   showKZ  = input.bool(true, "Show boxes", group = GK)
 int    kzLimit = input.int(3, "Session limit", minval = 1, maxval = 50, tooltip = "Drawings kept per type: killzone boxes, pivots, D/W/M lines", group = GK)
 bool   aOn  = input.bool(true, "", inline = "A", group = GK)
 color  aCol = input.color(color.new(#2962FF, 60), "", inline = "A", group = GK)
-string aTxt = input.string("ASIA", "", inline = "A", group = GK)
+string aTxt = input.string("Asia", "", inline = "A", group = GK)
 string aSes = input.session("2000-0000", "", inline = "A", group = GK)
 bool   lOn  = input.bool(true, "", inline = "L", group = GK)
 color  lCol = input.color(color.new(#F23645, 60), "", inline = "L", group = GK)
-string lTxt = input.string("LNDN", "", inline = "L", group = GK)
+string lTxt = input.string("London", "", inline = "L", group = GK)
 string lSes = input.session("0200-0500", "", inline = "L", group = GK)
 bool   mOn  = input.bool(true, "", inline = "M", group = GK)
 color  mCol = input.color(color.new(#089981, 60), "", inline = "M", group = GK)
-string mTxt = input.string("NYAM", "", inline = "M", group = GK)
+string mTxt = input.string("NY AM", "", inline = "M", group = GK)
 string mSes = input.session("0930-1100", "", inline = "M", group = GK)
 bool   nOn  = input.bool(false, "", inline = "N", group = GK)
 color  nCol = input.color(color.new(#FF9800, 60), "", inline = "N", group = GK)
-string nTxt = input.string("NYL", "", inline = "N", group = GK)
+string nTxt = input.string("NY Lunch", "", inline = "N", group = GK)
 string nSes = input.session("1200-1300", "", inline = "N", group = GK)
 bool   pOn  = input.bool(true, "", inline = "P", group = GK)
 color  pCol = input.color(color.new(#E040FB, 60), "", inline = "P", group = GK)
-string pTxt = input.string("NYPM", "", inline = "P", group = GK)
+string pTxt = input.string("NY PM", "", inline = "P", group = GK)
 string pSes = input.session("1330-1600", "", inline = "P", group = GK)
 
 // ───────────── Pivots, Day/Week/Month, opening prices (TFO)
@@ -57,8 +57,8 @@ color wCol = input.color(#089981, "", inline = "W", group = GP)
 bool  moOn  = input.bool(true, "Month high/low", inline = "MO", group = GP)
 bool  moMid = input.bool(true, "Midline", inline = "MO", group = GP)
 color moCol = input.color(#F23645, "", inline = "MO", group = GP)
-bool  showOpen  = input.bool(true, "Opening prices 09:30 / 12:00 / 16:00", group = GP)
-bool  showStamp = input.bool(true, "Timestamps 09:30 / 12:00 / 16:00", group = GP)
+bool  showOpen  = input.bool(true, "Opening prices NY Open / Midday / Close", group = GP)
+bool  showStamp = input.bool(true, "Timestamps NY Open / Midday / Close", group = GP)
 string tfLimit  = input.timeframe("30", "Timeframe limit for drawings", group = GP)
 
 // ───────────── Equal highs / lows (OutofOptions)
@@ -362,9 +362,9 @@ mark(string sess, color col, string txt, color vCol) =>
         vLn.delete()
         vLn := line.new(bar_index, high * 1.0001, bar_index, low, extend = extend.both, color = vCol, style = line.style_dotted)
 
-mark("0930-0931", color.blue, "09:30", color.green)
-mark("1200-1201", color.orange, "12:00", color.orange)
-mark("1600-1601", #ff0000, "16:00", color.red)
+mark("0930-0931", color.blue, "NY Open", color.green)
+mark("1200-1201", color.orange, "Midday", color.orange)
+mark("1600-1601", #ff0000, "Close", color.red)
 
 // ───────────── Sweeps: check this bar against every level known at its open
 bool   buyTaken  = false
@@ -853,6 +853,236 @@ if showStats and barstate.islast
     statRow(tb, 4, "Avg R (net)", n > 0 ? str.tostring(avg, "+0.00;-0.00") : "-", avgCol)
     statRow(tb, 5, "Sum R", str.tostring(sum, "+0.0;-0.0"), sumCol)
     statRow(tb, 6, "t (edge at ≥ 2)", na(tst) ? "-" : str.tostring(tst, "0.00") + (math.abs(tst) < 2 ? "  no edge" : ""), tCol)
+
+// ───────────── Equal highs/lows from a higher timeframe (display only, not in the signal pool)
+// Same stack rule as the chart-timeframe EQH/EQL above, run on the HTF. Taken from the HTF bar after it closed
+// ([1] + lookahead_on), so nothing repaints. A line is removed once price trades through it.
+string GEH = "Equal highs & lows (HTF)"
+bool   eqhOn   = input.bool(true, "Show HTF equal highs/lows", group = GEH)
+string eqhTf   = input.timeframe("30", "Timeframe", group = GEH)
+int    eqhKeep = input.int(6, "Keep last (each side)", minval = 1, group = GEH)
+float  eqhTol  = input.float(0.1, "Tolerance x ATR", minval = 0, step = 0.05, group = GEH)
+
+// Two swing highs (lows), 2 bars each side, within tolerance x ATR(14) and not traded through in between.
+// Exact tick equality almost never happens on M30 and up, hence the tolerance (same rule as the checklist).
+eqStack(float tol) =>
+    float a   = ta.atr(14)
+    float sh  = ta.pivothigh(high, 2, 2)
+    float sl  = ta.pivotlow(low, 2, 2)
+    var float lSh  = na
+    var int   lShT = na
+    var float hiS  = na
+    var float lSl  = na
+    var int   lSlT = na
+    var float loS  = na
+    hiS := math.max(nz(hiS, high), high)
+    loS := math.min(nz(loS, low), low)
+    float nH  = na
+    int   nHt = na
+    float nL  = na
+    int   nLt = na
+    if not na(sh)
+        if not na(lSh) and math.abs(sh - lSh) <= tol * a and hiS <= math.max(sh, lSh)
+            nH  := math.max(sh, lSh)
+            nHt := lShT
+        lSh  := sh
+        lShT := time[2]
+        hiS  := sh
+    if not na(sl)
+        if not na(lSl) and math.abs(sl - lSl) <= tol * a and loS >= math.min(sl, lSl)
+            nL  := math.min(sl, lSl)
+            nLt := lSlT
+        lSl  := sl
+        lSlT := time[2]
+        loS  := sl
+    [nH[1], nHt[1], nL[1], nLt[1]]
+[xH, xHt, xL, xLt] = request.security(syminfo.tickerid, eqhTf, eqStack(eqhTol), gaps = barmerge.gaps_on, lookahead = barmerge.lookahead_on)
+
+var array<line>  xHl = array.new<line>()
+var array<label> xHb = array.new<label>()
+var array<line>  xLl = array.new<line>()
+var array<label> xLb = array.new<label>()
+bool xShow = eqhOn and timeframe.in_seconds() < timeframe.in_seconds(eqhTf)
+string xTag = str.replace(fvgName(eqhTf), "FVG", "")
+if xShow and not na(xH)
+    xHl.push(line.new(xHt, xH, time, xH, xloc = xloc.bar_time, extend = extend.right, color = eqHiCol, style = line.style_dashed))
+    xHb.push(label.new(xHt, xH, xTag + "EQH", xloc = xloc.bar_time, style = label.style_label_lower_left, color = color(na), textcolor = cisdCol, size = size.tiny))
+    if xHl.size() > eqhKeep
+        xHl.shift().delete()
+        xHb.shift().delete()
+if xShow and not na(xL)
+    xLl.push(line.new(xLt, xL, time, xL, xloc = xloc.bar_time, extend = extend.right, color = eqLoCol, style = line.style_dashed))
+    xLb.push(label.new(xLt, xL, xTag + "EQL", xloc = xloc.bar_time, style = label.style_label_upper_left, color = color(na), textcolor = cisdCol, size = size.tiny))
+    if xLl.size() > eqhKeep
+        xLl.shift().delete()
+        xLb.shift().delete()
+// taken = price traded through the level
+if xHl.size() > 0
+    for i = xHl.size() - 1 to 0
+        if high > xHl.get(i).get_y1()
+            if pivAlert
+                alert("Swept " + xTag + "EQH " + str.tostring(xHl.get(i).get_y1()), alert.freq_once_per_bar)
+            xHl.remove(i).delete()
+            xHb.remove(i).delete()
+if xLl.size() > 0
+    for i = xLl.size() - 1 to 0
+        if low < xLl.get(i).get_y1()
+            if pivAlert
+                alert("Swept " + xTag + "EQL " + str.tostring(xLl.get(i).get_y1()), alert.freq_once_per_bar)
+            xLl.remove(i).delete()
+            xLb.remove(i).delete()
+
+// ───────────── CISD from a higher timeframe (display only)
+// Bullish CISD: an HTF candle closes above the open of the first candle of the last down run, and that run made
+// the lowest low of the last N HTF bars (so a shift after a real leg, not every two-candle wiggle). Bearish mirrored.
+// The open level waits as a dotted line; once it is closed through, the line freezes and gets a ▲ / ▼ label.
+string GCH = "CISD (HTF)"
+bool   chOn   = input.bool(true, "Show HTF CISD", group = GCH)
+string chTf   = input.timeframe("15", "Timeframe", group = GCH)
+int    chLen  = input.int(10, "Run must make an N-bar extreme", minval = 2, group = GCH)
+int    chKeep = input.int(3, "Keep last (each side)", minval = 1, group = GCH)
+bool   chAlert = input.bool(true, "Alert confirmed HTF CISD", tooltip = "alert() text \"15m CISD bullish at 26439.75\"", group = GCH)
+
+cisdHtf(int len) =>
+    var float bLvl = na
+    var int   bT   = na
+    var float bLo  = na
+    var float sLvl = na
+    var int   sT   = na
+    var float sHi  = na
+    float bF  = na
+    int   bFt = na
+    float sF  = na
+    int   sFt = na
+    float lo  = ta.lowest(low, len)
+    float hi  = ta.highest(high, len)
+    if not na(bLvl) and close > bLvl
+        if bLo <= lo[1]
+            bF  := bLvl
+            bFt := bT
+        bLvl := na
+    if not na(sLvl) and close < sLvl
+        if sHi >= hi[1]
+            sF  := sLvl
+            sFt := sT
+        sLvl := na
+    if close < open
+        if close[1] < open[1] and not na(bLvl)
+            bLo := math.min(bLo, low)
+        else
+            bLvl := open
+            bT   := time
+            bLo  := low
+    if close > open
+        if close[1] > open[1] and not na(sLvl)
+            sHi := math.max(sHi, high)
+        else
+            sLvl := open
+            sT   := time
+            sHi  := high
+    // a waiting level is shown only while its run still holds the N-bar extreme, i.e. while a close through it
+    // would count as a CISD on the next bar
+    float bP = not na(bLvl) and bLo <= lo ? bLvl : na
+    float sP = not na(sLvl) and sHi >= hi ? sLvl : na
+    [bP[1], bT[1], sP[1], sT[1], bF[1], bFt[1], sF[1], sFt[1]]
+[cB, cBt, cS, cSt, cBf, cBft, cSf, cSft] = request.security(syminfo.tickerid, chTf, cisdHtf(chLen), lookahead = barmerge.lookahead_on)
+
+bool   chShow = chOn and timeframe.in_seconds() < timeframe.in_seconds(chTf)
+string chTag  = str.replace(fvgName(chTf), "FVG", "CISD")
+var line  chBp  = na
+var label chBpl = na
+var line  chSp  = na
+var label chSpl = na
+var array<line>  chDone  = array.new<line>()
+var array<label> chDoneL = array.new<label>()
+// pending level: one line per side, moved when the HTF starts a new run
+pend(line ln, label lb, float y, int t, string txt, bool up) =>
+    line  l = ln
+    label b = lb
+    if na(y) or not chShow
+        l.delete()
+        b.delete()
+        l := na
+        b := na
+    else if na(l)
+        l := line.new(t, y, time, y, xloc = xloc.bar_time, extend = extend.right, color = cisdCol, style = line.style_dotted)
+        b := label.new(t, y, txt, xloc = xloc.bar_time, style = up ? label.style_label_lower_left : label.style_label_upper_left, color = color(na), textcolor = cisdCol, size = size.tiny)
+    else
+        l.set_xy1(t, y)
+        l.set_xy2(time, y)
+        b.set_xy(t, y)
+    [l, b]
+[nBp, nBpl] = pend(chBp, chBpl, cB, cBt, chTag, true)
+chBp  := nBp
+chBpl := nBpl
+[nSp, nSpl] = pend(chSp, chSpl, cS, cSt, chTag, false)
+chSp  := nSp
+chSpl := nSpl
+// confirmed shift: frozen line from the run's open to the close through it
+if chShow and not na(cBft) and cBft != nz(cBft[1])
+    chDone.push(line.new(cBft, cBf, time, cBf, xloc = xloc.bar_time, color = cisdCol, width = 2))
+    chDoneL.push(label.new(time, cBf, chTag + " ▲", xloc = xloc.bar_time, style = label.style_label_left, color = color(na), textcolor = cisdCol, size = size.small))
+    if chAlert
+        alert(chTag + " bullish at " + str.tostring(cBf), alert.freq_once_per_bar)
+if chShow and not na(cSft) and cSft != nz(cSft[1])
+    chDone.push(line.new(cSft, cSf, time, cSf, xloc = xloc.bar_time, color = cisdCol, width = 2))
+    chDoneL.push(label.new(time, cSf, chTag + " ▼", xloc = xloc.bar_time, style = label.style_label_left, color = color(na), textcolor = cisdCol, size = size.small))
+    if chAlert
+        alert(chTag + " bearish at " + str.tostring(cSf), alert.freq_once_per_bar)
+while chDone.size() > 2 * chKeep
+    chDone.shift().delete()
+    chDoneL.shift().delete()
+
+// ───────────── Order blocks from a higher timeframe (display only)
+// Bullish OB: the last down candle before a candle that closes above its high. Bearish: the last up candle before
+// a close below its low (same rule as the checklist's HTF OB). The box runs right until a chart candle closes
+// through the far side.
+string GOB = "Order blocks (HTF)"
+bool   obOn   = input.bool(true, "Show order blocks", group = GOB)
+string obTf   = input.timeframe("60", "Timeframe", group = GOB)
+int    obKeep = input.int(3, "Keep last (each side)", minval = 1, group = GOB)
+color  obBull = input.color(color.new(#2962FF, 85), "Bullish", inline = "OC", group = GOB)
+color  obBear = input.color(color.new(#FF9800, 85), "Bearish", inline = "OC", group = GOB)
+
+obHtf() =>
+    float bTop = na
+    float bBot = na
+    int   bT   = na
+    float sTop = na
+    float sBot = na
+    int   sT   = na
+    if close[1] < open[1] and close > high[1]
+        bTop := high[1]
+        bBot := low[1]
+        bT   := time[1]
+    if close[1] > open[1] and close < low[1]
+        sTop := high[1]
+        sBot := low[1]
+        sT   := time[1]
+    [bTop[1], bBot[1], bT[1], sTop[1], sBot[1], sT[1]]
+[oBt, oBb, oBtm, oSt, oSb, oStm] = request.security(syminfo.tickerid, obTf, obHtf(), gaps = barmerge.gaps_on, lookahead = barmerge.lookahead_on)
+
+bool   obShow = obOn and timeframe.in_seconds() <= timeframe.in_seconds(obTf)
+string obTag  = str.replace(fvgName(obTf), "FVG", "OB")
+var array<box> obU = array.new<box>()
+var array<box> obD = array.new<box>()
+if obShow and not na(oBt)
+    obU.push(box.new(oBtm, oBt, time, oBb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBull, border_color = color(na), text = obTag + "+", text_size = size.tiny, text_halign = text.align_left, text_color = color.new(obBull, 0)))
+    if obU.size() > obKeep
+        obU.shift().delete()
+if obShow and not na(oSt)
+    obD.push(box.new(oStm, oSt, time, oSb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBear, border_color = color(na), text = obTag + "-", text_size = size.tiny, text_halign = text.align_left, text_color = color.new(obBear, 0)))
+    if obD.size() > obKeep
+        obD.shift().delete()
+// invalid = a chart candle closes through the far side
+if obU.size() > 0
+    for i = obU.size() - 1 to 0
+        if close < obU.get(i).get_bottom()
+            obU.remove(i).delete()
+if obD.size() > 0
+    for i = obD.size() - 1 to 0
+        if close > obD.get(i).get_top()
+            obD.remove(i).delete()
 
 // ───────────── Signature
 bool showSig = input.bool(true, "Show signature", group = "Signature")

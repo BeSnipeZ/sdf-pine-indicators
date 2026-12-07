@@ -134,28 +134,37 @@ if bullFvg
     ufBar := bar_index
 aIfvg = active and ifvgOk
 
-// Equal H/L on eqTf (M15 and up): two swing highs (lows) within tolerance; kept until price trades through
+// Equal H/L on eqTf (M15 and up): two swing highs (lows) within tolerance; kept until price trades through.
+// Every open pair is kept (a newer pair no longer overwrites an older open one); the nearest is returned.
 htfEq() =>
     a = ta.atr(14)
     sh = ta.pivothigh(high, 2, 2)
     sl = ta.pivotlow(low, 2, 2)
     var float lastSh = na
     var float lastSl = na
-    var float eqH = na
-    var float eqL = na
-    if not na(eqH) and high > eqH
-        eqH := na
-    if not na(eqL) and low < eqL
-        eqL := na
+    var array<float> hs = array.new<float>()
+    var array<float> ls = array.new<float>()
+    if hs.size() > 0
+        for i = hs.size() - 1 to 0
+            if high > hs.get(i)
+                hs.remove(i)
+    if ls.size() > 0
+        for i = ls.size() - 1 to 0
+            if low < ls.get(i)
+                ls.remove(i)
     if not na(sh)
         if not na(lastSh) and math.abs(sh - lastSh) <= eqTol * a
-            eqH := math.max(sh, lastSh)
+            hs.push(math.max(sh, lastSh))
         lastSh := sh
     if not na(sl)
         if not na(lastSl) and math.abs(sl - lastSl) <= eqTol * a
-            eqL := math.min(sl, lastSl)
+            ls.push(math.min(sl, lastSl))
         lastSl := sl
-    [eqH, eqL]
+    if hs.size() > 100
+        hs.shift()
+    if ls.size() > 100
+        ls.shift()
+    [hs.size() > 0 ? hs.min() : na, ls.size() > 0 ? ls.max() : na]
 [eqHp, eqLp] = request.security(syminfo.tickerid, eqTf, htfEq(), lookahead = barmerge.lookahead_off)
 // long: equal highs above still open; short: equal lows below
 aEq = dir == 1 ? (not na(eqHp) and eqHp > close) : dir == -1 ? (not na(eqLp) and eqLp < close) : false
@@ -228,20 +237,29 @@ htfOb() =>
 [obUp, obDn] = request.security(syminfo.tickerid, obTf, htfOb(), lookahead = barmerge.lookahead_off)
 aOb = dir == 1 ? (not na(obUp) and obUp > close) : dir == -1 ? (not na(obDn) and obDn < close) : false
 
-// HTF FVG: last open FVG above (long target) or below (short target) price
+// HTF FVG: nearest open FVG above (long target) or below (short target) price. Every open gap is kept, not only the
+// last one: a newer gap that fills must not hide an older one that is still open (found 07.12.2026 on ES 15m).
 htfFvg() =>
-    var float upBot = na
-    var float dnTop = na
-    // check fills of old gaps first, then set this bar's new gap
-    if not na(upBot) and high >= upBot
-        upBot := na
-    if not na(dnTop) and low <= dnTop
-        dnTop := na
+    var array<float> ups = array.new<float>()
+    var array<float> dns = array.new<float>()
+    // drop filled gaps first, then add this bar's new gap
+    if ups.size() > 0
+        for i = ups.size() - 1 to 0
+            if high >= ups.get(i)
+                ups.remove(i)
+    if dns.size() > 0
+        for i = dns.size() - 1 to 0
+            if low <= dns.get(i)
+                dns.remove(i)
     if high < low[2]
-        upBot := high
+        ups.push(high)
     if low > high[2]
-        dnTop := low
-    [upBot, dnTop]
+        dns.push(low)
+    if ups.size() > 100
+        ups.shift()
+    if dns.size() > 100
+        dns.shift()
+    [ups.size() > 0 ? ups.min() : na, dns.size() > 0 ? dns.max() : na]
 [u1, d1] = request.security(syminfo.tickerid, htf1, htfFvg(), lookahead = barmerge.lookahead_off)
 [u2, d2] = request.security(syminfo.tickerid, htf2, htfFvg(), lookahead = barmerge.lookahead_off)
 [u3, d3] = request.security(syminfo.tickerid, htf3, htfFvg(), lookahead = barmerge.lookahead_off)
@@ -467,3 +485,13 @@ plot(obUp, "HTF bearish OB above", display = display.data_window)
 plot(obDn, "HTF bullish OB below", display = display.data_window)
 plot(nwH, "News candle high", display = display.data_window)
 plot(nwL, "News candle low", display = display.data_window)
+plot(aIn or aHt ? na : aH, "Asia high (open)", display = display.data_window)
+plot(aIn or aLt ? na : aL, "Asia low (open)", display = display.data_window)
+plot(lIn or lHt ? na : lH, "London high (open)", display = display.data_window)
+plot(lIn or lLt ? na : lL, "London low (open)", display = display.data_window)
+plot(u1, "HTF FVG 1 above", display = display.data_window)
+plot(d1, "HTF FVG 1 below", display = display.data_window)
+plot(u2, "HTF FVG 2 above", display = display.data_window)
+plot(d2, "HTF FVG 2 below", display = display.data_window)
+plot(u3, "HTF FVG 3 above", display = display.data_window)
+plot(d3, "HTF FVG 3 below", display = display.data_window)

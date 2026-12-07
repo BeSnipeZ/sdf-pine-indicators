@@ -1,0 +1,102 @@
+<p align="center"><img src="assets/sdf-logo.png" width="96" alt="SDF."></p>
+
+<h1 align="center">SDF Pine Indicators</h1>
+
+<p align="center"><em>Sense. Decide. Function.</em><br>
+Two TradingView indicators for ICT-style intraday trading on index futures, by <a href="https://github.com/BeSnipeZ">BeSnipeZ</a>.</p>
+
+---
+
+## Ultimate ICT [SDF] v1 — `ultimate-ict.pine`
+
+Four popular ICT studies in one script, so one indicator slot does the work of four.
+Every part can be switched on and off on its own, like the originals.
+
+| Part | Based on | Switch |
+|---|---|---|
+| Killzone boxes (Asia, London, NY AM, NY lunch, NY PM) | ICT Killzones & Pivots [TFO] | *Killzones → Show boxes* |
+| Session pivots, day / week / month high, low, mid | ICT Killzones & Pivots [TFO] | *Pivots & levels* |
+| Opening prices and timestamps 09:30 / 12:00 / 16:00 | ICT Killzones & Pivots [TFO] | *Opening prices*, *Timestamps* |
+| Equal highs / lows | Equal Highs and Lows (OutofOptions) | *Show equal highs/lows* |
+| CISD levels | MSL- CISD | *CISD → Show levels* |
+| FVG / iFVG on up to five timeframes | FVG/iFVG (Nephew_Sam_), rebuilt | *Show FVG*, one switch per timeframe |
+| SMT divergence against a second index (ES by default), labelled **SMT long / SMT short** | new | *Show SMT* |
+| Consolidation ranges as white boxes | new | *Show consolidation* |
+| News lock around USD events | new | *Block entries around news* |
+| Signal engine with JSON alerts | new | *Signals* |
+| In-sample stats table (off by default) | new | *Stats table* |
+
+**Signal rule.** A liquidity level is swept (session high/low, PDH/PDL, PWH/PWL, PMH/PML, EQH/EQL),
+then a CISD in the opposite direction closes inside a trading killzone and outside the news lock.
+Stop goes beyond the sweep extreme; the target is the nearest untaken liquidity that pays at least
+the minimum R, otherwise a fixed R. Each signal fires a JSON alert
+(`{"ultimate":"long", "entry":…, "stop":…, "target":…}`) for automation.
+
+**No repainting.** Decisions use confirmed bars only; higher timeframes are requested with `[1]` and
+`lookahead_on`.
+
+**Readable on light charts.** On-chart text (CISD, SMT, opening prices, R results) is dark, so it reads
+on light or beige chart backgrounds as well as dark ones.
+
+## Trade Checklist [SDF] v1 — `trade-checklist.pine`
+
+An entry checklist as a table in the corner of the chart:
+
+- **Setup** — trade with bias, BE level, sweep, displacement, leg FVG closed (IFVG), FVG reaction,
+  FVG size, bar count. Manual ticks, plus automatic checks (marked ⚙) where a rule can be measured.
+- **Targets** — all measured automatically, in the trade direction (above price for a long, below for a short),
+  and only while untaken:
+
+  | Target | Rule |
+  |---|---|
+  | Equal H/L | two swing highs (lows) on M15 within 0.1 ATR |
+  | Session H/L | Asia or London high (low) after the session closed |
+  | News H/L | high (low) of the candle an H/M event falls into, e.g. the 08:30 CPI / PPI candle |
+  | HTF swing point | swing high (low) on H1, 2 bars each side |
+  | HTF order block | H1: last up candle before a close below its low (bearish OB), and the mirror for bullish |
+  | HTF FVG | open fair value gap on M15, H1 or H4 |
+
+  Every level is also in the data window, so each check can be verified on the chart.
+- **Score** — 9 points, shown as a bar, with the direction (▲ LONG / ▼ SHORT).
+- **SMT** — against a second index, says long or short and whether it matches the sweep.
+- **News** — USD events (Berlin time, same format as ForexFactory), a red lock window before and after
+  high and medium impact events, holidays in grey.
+
+News list format, one event per line:
+
+```
+2026-12-10 14:30 H CPI m/m
+2026-12-10 20:00 H FOMC Statement
+2026-12-25 00:00 G Christmas Day
+```
+
+`H` = high, `M` = medium, `G` = holiday (whole day, no lock).
+
+## Install
+
+1. Open the Pine Editor in TradingView and create a new indicator.
+2. Paste the contents of `ultimate-ict.pine` or `trade-checklist.pine`, save, *Add to chart*.
+3. Adjust the switches and colors in the indicator settings.
+
+Built and tested on MNQ / NQ 1-minute charts; it runs on any symbol and timeframe.
+
+## Credits
+
+- **TFO** — ICT Killzones & Pivots, ported line by line (MPL 2.0).
+- **OutofOptions** — Equal Highs and Lows, ported line by line.
+- **MSL** — MSL- CISD, ported line by line.
+- **Nephew_Sam_** — FVG/iFVG is closed source; this part is an independent rebuild from its visible
+  behaviour, no code was copied.
+
+## Disclaimer
+
+For education and research. Not financial advice. The stats table is in-sample on the loaded chart
+bars only; it is not a backtest and no promise of future results.
+
+## License
+
+[Mozilla Public License 2.0](LICENSE)
+
+---
+
+<p align="center"><strong>SDF.</strong> · Sense. Decide. Function. · © BeSnipeZ</p>

@@ -1,0 +1,861 @@
+//@version=6
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © BeSnipeZ · SDF. — Sense. Decide. Function.
+//
+// Ultimate ICT v1 — four popular ICT studies in one script, each switchable on its own:
+//   ICT Killzones & Pivots [TFO], Equal Highs and Lows (OutofOptions), MSL- CISD, FVG/iFVG (Nephew_Sam_).
+// Credits: TFO, OutofOptions and MSL are open source and ported line by line. Nephew_Sam_'s FVG/iFVG is closed
+// source: this part is an independent rebuild from its visible behaviour, no code was copied.
+// Colors default to the originals (TradingView stores them as ABGR integers, e.g. 1728012841 = 0x66FF6229
+// = color.new(#2962FF, 60)). On-chart text is dark so it reads on light chart backgrounds.
+// Added on top: SMT against a second index, consolidation boxes, a news lock and a signal engine.
+// Signal rule: a liquidity level is swept (session high/low, PDH/PDL, PWH/PWL, PMH/PML, EQH/EQL), then a CISD in
+// the opposite direction closes inside a trading killzone. Stop beyond the sweep extreme, target = nearest
+// untaken liquidity that pays at least min R. Every decision uses confirmed bars; higher timeframes are requested
+// with [1] + lookahead_on, so nothing repaints. The optional stats table is in-sample on the loaded chart bars
+// only. It is not a backtest and no promise of future results.
+indicator("Ultimate ICT [SDF] v1", "Ultimate v1", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 5000)
+
+const string TZ = "America/New_York"
+
+// ───────────── Killzones (TFO)
+string GK = "Killzones"
+bool   showKZ  = input.bool(true, "Show boxes", group = GK)
+int    kzLimit = input.int(3, "Session limit", minval = 1, maxval = 50, tooltip = "Drawings kept per type: killzone boxes, pivots, D/W/M lines", group = GK)
+bool   aOn  = input.bool(true, "", inline = "A", group = GK)
+color  aCol = input.color(color.new(#2962FF, 60), "", inline = "A", group = GK)
+string aTxt = input.string("ASIA", "", inline = "A", group = GK)
+string aSes = input.session("2000-0000", "", inline = "A", group = GK)
+bool   lOn  = input.bool(true, "", inline = "L", group = GK)
+color  lCol = input.color(color.new(#F23645, 60), "", inline = "L", group = GK)
+string lTxt = input.string("LNDN", "", inline = "L", group = GK)
+string lSes = input.session("0200-0500", "", inline = "L", group = GK)
+bool   mOn  = input.bool(true, "", inline = "M", group = GK)
+color  mCol = input.color(color.new(#089981, 60), "", inline = "M", group = GK)
+string mTxt = input.string("NYAM", "", inline = "M", group = GK)
+string mSes = input.session("0930-1100", "", inline = "M", group = GK)
+bool   nOn  = input.bool(false, "", inline = "N", group = GK)
+color  nCol = input.color(color.new(#FF9800, 60), "", inline = "N", group = GK)
+string nTxt = input.string("NYL", "", inline = "N", group = GK)
+string nSes = input.session("1200-1300", "", inline = "N", group = GK)
+bool   pOn  = input.bool(true, "", inline = "P", group = GK)
+color  pCol = input.color(color.new(#E040FB, 60), "", inline = "P", group = GK)
+string pTxt = input.string("NYPM", "", inline = "P", group = GK)
+string pSes = input.session("1330-1600", "", inline = "P", group = GK)
+
+// ───────────── Pivots, Day/Week/Month, opening prices (TFO)
+string GP = "Pivots & levels"
+bool  showPiv  = input.bool(true, "Show session pivots", group = GP)
+bool  pivLbl   = input.bool(true, "Pivot labels", group = GP)
+bool  pivAlert = input.bool(true, "Alert broken pivots", tooltip = "alert() text \"Broke ASIA High\" etc. Automation should read the JSON alerts.", group = GP)
+bool  dOn  = input.bool(true, "Day high/low", inline = "D", group = GP)
+bool  dMid = input.bool(true, "Midline", inline = "D", group = GP)
+color dCol = input.color(#2962FF, "", inline = "D", group = GP)
+bool  wOn  = input.bool(true, "Week high/low", inline = "W", group = GP)
+bool  wMid = input.bool(true, "Midline", inline = "W", group = GP)
+color wCol = input.color(#089981, "", inline = "W", group = GP)
+bool  moOn  = input.bool(true, "Month high/low", inline = "MO", group = GP)
+bool  moMid = input.bool(true, "Midline", inline = "MO", group = GP)
+color moCol = input.color(#F23645, "", inline = "MO", group = GP)
+bool  showOpen  = input.bool(true, "Opening prices 09:30 / 12:00 / 16:00", group = GP)
+bool  showStamp = input.bool(true, "Timestamps 09:30 / 12:00 / 16:00", group = GP)
+string tfLimit  = input.timeframe("30", "Timeframe limit for drawings", group = GP)
+
+// ───────────── Equal highs / lows (OutofOptions)
+string GE = "Equal highs & lows"
+bool  showEQ    = input.bool(true, "Show equal highs/lows", tooltip = "Display only: EQH/EQL stay in the liquidity pool for the signal", group = GE)
+int   eqMinDist = input.int(0, "Minimum distance (bars)", minval = 0, group = GE)
+color eqHiCol   = input.color(#4CAF50, "Highs", inline = "EQ", group = GE)
+color eqLoCol   = input.color(#F23645, "Lows", inline = "EQ", group = GE)
+
+// ───────────── CISD (MSL)
+string GC = "CISD"
+bool  showCISD = input.bool(true, "Show levels", group = GC)
+color cisdCol  = input.color(#363A45, "Color", group = GC)
+bool  cisdKeep = input.bool(false, "Keep past levels", inline = "CK", group = GC)
+int   cisdMax  = input.int(10, "Max per side", minval = 1, maxval = 200, inline = "CK", group = GC)
+int   cisdExt  = input.int(5, "Extend (bars)", minval = 0, maxval = 100, group = GC)
+bool  cisdLbl  = input.bool(true, "Show labels", group = GC)
+
+// ───────────── FVG (Nephew_Sam_)
+string GF = "FVG"
+bool   f1On = input.bool(true, "", inline = "F1", group = GF)
+string f1Tf = input.timeframe("", "Timeframe 1", inline = "F1", group = GF)
+bool   f2On = input.bool(true, "", inline = "F2", group = GF)
+string f2Tf = input.timeframe("15", "Timeframe 2", inline = "F2", group = GF)
+bool   f3On = input.bool(true, "", inline = "F3", group = GF)
+string f3Tf = input.timeframe("60", "Timeframe 3", inline = "F3", group = GF)
+bool   f4On = input.bool(true, "", inline = "F4", group = GF)
+string f4Tf = input.timeframe("240", "Timeframe 4", inline = "F4", group = GF)
+bool   f5On = input.bool(true, "", inline = "F5", group = GF)
+string f5Tf = input.timeframe("D", "Timeframe 5", inline = "F5", group = GF)
+bool   showFVG = input.bool(true, "Show FVG", group = GF)
+int    fvgBack = input.int(300, "Max bars back to find FVGs", minval = 10, tooltip = "Counted in bars of each FVG's own timeframe", group = GF)
+int    boxLen  = input.int(20, "Length of boxes (bars)", minval = 1, group = GF)
+bool   fvgLbl  = input.bool(true, "Show labels", group = GF)
+color  fvgBull = input.color(color.new(#00E676, 90), "Bullish", inline = "FC", group = GF)
+color  fvgBear = input.color(color.new(#F23645, 90), "Bearish", inline = "FC", group = GF)
+
+// ───────────── Signals (JSON alerts for automation)
+string GS = "Signals"
+bool   sigOn    = input.bool(true, "Signals", group = GS)
+bool   winL     = input.bool(true, "Trade London killzone", group = GS)
+bool   winAM    = input.bool(true, "Trade NY AM killzone", group = GS)
+bool   winPM    = input.bool(true, "Trade NY PM killzone", group = GS)
+int    sweepBars = input.int(30, "Sweep stays valid (bars)", minval = 1, group = GS)
+int    bufTicks = input.int(2, "Stop buffer (ticks)", minval = 0, group = GS)
+string tgtMode  = input.string("Next liquidity", "Target", options = ["Next liquidity", "Fixed R"], group = GS)
+float  minRR    = input.float(1.0, "Min R to a liquidity target", minval = 0.25, step = 0.25, group = GS)
+float  fbRR     = input.float(2.0, "Fixed / fallback R", minval = 0.25, step = 0.25, group = GS)
+float  maxRisk  = input.float(0.0, "Max risk in points (0 = off)", minval = 0, group = GS)
+int    maxTrades = input.int(2, "Max trades per day", minval = 1, group = GS)
+int    maxSL    = input.int(2, "Stop after losses per day", minval = 1, group = GS)
+string flatSes  = input.session("1600-1800", "Flat window (NY)", group = GS)
+float  costPts  = input.float(1.6, "Costs per trade (points)", minval = 0, step = 0.1, tooltip = "MNQ: 2.22 USD round turn + 1 tick slippage per side = 1.6 points", group = GS)
+bool   showStats = input.bool(false, "Stats table", group = GS)
+
+// ───────────── Own elements (signals, table): the palette of the Trade Checkliste, color only by meaning
+color cHead = color.new(#0b0e14, 5)
+color cRow  = color.new(#1e222d, 20)
+color cEdge = color.new(#ffffff, 82)
+color cTxt  = #eceff4
+color cDim  = #b8bcc6
+color cOk   = #00c896
+color cNo   = #ff4d5e
+color cAcc  = #38bdf8
+// on-chart text sits on the beige chart background (#C2BAAE): the table colors above are too light there
+color cOkT  = #00704f
+color cNoT  = #b4232f
+
+// ───────────── Common
+bool tfOk = timeframe.in_seconds() <= timeframe.in_seconds(tfLimit)
+int  tfMs = timeframe.in_seconds() * 1000
+
+// ───────────── Liquidity pool: every level that can be swept (logic only; drawings live with each study)
+type Liq
+    float  price
+    bool   isHigh
+    string name
+    line   ln
+
+var array<Liq> pool = array.new<Liq>()
+var map<float, bool> eqhSet = map.new<float, bool>()
+var map<float, bool> eqlSet = map.new<float, bool>()
+
+addLiq(float p, bool isHigh, string name, line ln = na) =>
+    if not na(p)
+        pool.push(Liq.new(p, isHigh, name, ln))
+        if pool.size() > 200
+            Liq old = pool.shift()
+            // free the price, else an equal level at it could never be drawn again
+            if old.name == "EQH"
+                eqhSet.remove(old.price)
+            else if old.name == "EQL"
+                eqlSet.remove(old.price)
+            old.ln.delete()
+
+// ───────────── Killzones and their pivots, as TFO draws them
+// Pivots: "Extend Until Mitigated" from the "Most Recent" session; older sessions stay where they stopped.
+kz(bool on, string name, string sess, color col) =>
+    var array<box>   boxes = array.new<box>()
+    var array<line>  hiLn  = array.new<line>()
+    var array<line>  loLn  = array.new<line>()
+    var array<label> hiLb  = array.new<label>()
+    var array<label> loLb  = array.new<label>()
+    var bool  hiOk = false
+    var bool  loOk = false
+    var float hi = na
+    var float lo = na
+    bool  isIn    = on and not na(time(timeframe.period, sess, TZ))
+    bool  started = isIn and not isIn[1]
+    bool  ended   = not isIn and isIn[1]
+    bool  draw    = on and tfOk
+    color c0      = color.new(col, 0)
+    if started
+        hi := high
+        lo := low
+        if draw
+            boxes.unshift(box.new(bar_index, high, bar_index, low, border_color = showKZ ? col : na, bgcolor = showKZ ? col : na))
+            if boxes.size() > kzLimit
+                boxes.pop().delete()
+            if showPiv
+                hiLn.unshift(line.new(bar_index, high, bar_index, high, color = c0, width = 1))
+                loLn.unshift(line.new(bar_index, low, bar_index, low, color = c0, width = 1))
+                hiOk := true
+                loOk := true
+                if hiLn.size() > kzLimit
+                    hiLn.pop().delete()
+                    loLn.pop().delete()
+                if pivLbl
+                    hiLb.unshift(label.new(bar_index, high, name + " High", style = label.style_label_left, color = color(na), textcolor = c0, size = size.tiny))
+                    loLb.unshift(label.new(bar_index, low, name + " Low", style = label.style_label_left, color = color(na), textcolor = c0, size = size.tiny))
+                    if hiLb.size() > kzLimit
+                        hiLb.pop().delete()
+                        loLb.pop().delete()
+    else if isIn
+        hi := math.max(hi, high)
+        lo := math.min(lo, low)
+    if draw and isIn
+        if boxes.size() > 0
+            box b = boxes.get(0)
+            b.set_right(bar_index)
+            b.set_top(hi)
+            b.set_bottom(lo)
+        if hiLn.size() > 0
+            line hl = hiLn.get(0)
+            line ll = loLn.get(0)
+            hl.set_x2(bar_index)
+            ll.set_x2(bar_index)
+            if high > hl.get_y1()
+                hl.set_xy1(bar_index, high)
+                hl.set_xy2(bar_index, high)
+            if low < ll.get_y1()
+                ll.set_xy1(bar_index, low)
+                ll.set_xy2(bar_index, low)
+        if hiLb.size() > 0
+            label hb = hiLb.get(0)
+            label lb = loLb.get(0)
+            hb.set_x(bar_index)
+            lb.set_x(bar_index)
+            if high > hb.get_y()
+                hb.set_xy(bar_index, high)
+            if low < lb.get_y()
+                lb.set_xy(bar_index, low)
+    if draw and hiLn.size() > 0
+        line hl = hiLn.get(0)
+        line ll = loLn.get(0)
+        bool hasLb = hiLb.size() > 0
+        if hiOk
+            hl.set_x2(bar_index)
+            if hasLb
+                hiLb.get(0).set_x(bar_index)
+        if high > hl.get_y1() and hiOk
+            hiOk := false
+            if pivAlert
+                alert("Broke " + name + " High", alert.freq_once_per_bar)
+            if hasLb
+                hiLb.get(0).set_style(label.style_label_down)
+        if loOk
+            ll.set_x2(bar_index)
+            if hasLb
+                loLb.get(0).set_x(bar_index)
+        if low < ll.get_y1() and loOk
+            loOk := false
+            if pivAlert
+                alert("Broke " + name + " Low", alert.freq_once_per_bar)
+            if hasLb
+                loLb.get(0).set_style(label.style_label_up)
+    [ended, hi, lo]
+
+[aEnd, aHi, aLo] = kz(aOn, aTxt, aSes, aCol)
+[lEnd, lHi, lLo] = kz(lOn, lTxt, lSes, lCol)
+[mEnd, mHi, mLo] = kz(mOn, mTxt, mSes, mCol)
+[nEnd, nHi, nLo] = kz(nOn, nTxt, nSes, nCol)
+[pEnd, pHi, pLo] = kz(pOn, pTxt, pSes, pCol)
+
+// a finished session's high and low join the pool
+pivot(bool ended, float hi, float lo, string name) =>
+    if ended
+        addLiq(hi, true, name + " High")
+        addLiq(lo, false, name + " Low")
+
+pivot(aEnd, aHi, aLo, aTxt)
+pivot(lEnd, lHi, lLo, lTxt)
+pivot(mEnd, mHi, mLo, mTxt)
+pivot(nEnd, nHi, nLo, nTxt)
+pivot(pEnd, pHi, pLo, pTxt)
+
+// ───────────── Previous day / week / month (TFO: lines run to the current bar, they do not stop when hit)
+[dH, dL]   = request.security(syminfo.tickerid, "D", [high[1], low[1]], lookahead = barmerge.lookahead_on)
+[wH, wL]   = request.security(syminfo.tickerid, "W", [high[1], low[1]], lookahead = barmerge.lookahead_on)
+[moH, moL] = request.security(syminfo.tickerid, "M", [high[1], low[1]], lookahead = barmerge.lookahead_on)
+
+period(bool isNew, float h, float l, string tag, color col, bool on, bool mid) =>
+    var array<line>  hL = array.new<line>()
+    var array<line>  lL = array.new<line>()
+    var array<line>  mL = array.new<line>()
+    var array<label> hB = array.new<label>()
+    var array<label> lB = array.new<label>()
+    var array<label> mB = array.new<label>()
+    if isNew and on
+        addLiq(h, true, "P" + tag + "H")
+        addLiq(l, false, "P" + tag + "L")
+    if on and tfOk
+        if hL.size() > 0
+            hL.get(0).set_x2(bar_index)
+            lL.get(0).set_x2(bar_index)
+            hB.get(0).set_x(bar_index)
+            lB.get(0).set_x(bar_index)
+        if mL.size() > 0
+            mL.get(0).set_x2(bar_index)
+            mB.get(0).set_x(bar_index)
+        if isNew and not na(h)
+            color c0 = color.new(col, 0)
+            hL.unshift(line.new(bar_index, h, bar_index, h, color = col, style = line.style_dotted))
+            lL.unshift(line.new(bar_index, l, bar_index, l, color = col, style = line.style_dotted))
+            hB.unshift(label.new(bar_index, h, "P" + tag + "H", style = label.style_label_left, color = color(na), textcolor = c0, size = size.tiny))
+            lB.unshift(label.new(bar_index, l, "P" + tag + "L", style = label.style_label_left, color = color(na), textcolor = c0, size = size.tiny))
+            if mid
+                float m = (h + l) / 2
+                mL.unshift(line.new(bar_index, m, bar_index, m, color = col, style = line.style_dotted))
+                mB.unshift(label.new(bar_index, m, "P" + tag + "M", style = label.style_label_left, color = color(na), textcolor = c0, size = size.tiny))
+            if hL.size() > kzLimit
+                hL.pop().delete()
+                lL.pop().delete()
+                hB.pop().delete()
+                lB.pop().delete()
+            if mL.size() > kzLimit
+                mL.pop().delete()
+                mB.pop().delete()
+    label hb = na
+    label lb = na
+    label mb = na
+    if hB.size() > 0
+        hb := hB.get(0)
+        lb := lB.get(0)
+    if mB.size() > 0
+        mb := mB.get(0)
+    [hb, lb, mb]
+
+[dHb, dLb, dMb]    = period(timeframe.change("D"), dH, dL, "D", dCol, dOn, dMid)
+[wHb, wLb, wMb]    = period(timeframe.change("W"), wH, wL, "W", wCol, wOn, wMid)
+[moHb, moLb, moMb] = period(timeframe.change("M"), moH, moL, "M", moCol, moOn, moMid)
+
+// TFO: labels at exactly the same price merge into one, e.g. "PDH / PWH"
+if barstate.islast
+    array<label>  mg   = array.from(dHb, dLb, dMb, wHb, wLb, wMb, moHb, moLb, moMb)
+    array<string> mt   = array.from("PDH", "PDL", "PDM", "PWH", "PWL", "PWM", "PMH", "PML", "PMM")
+    array<bool>   used = array.new<bool>(9, false)
+    for i = 0 to 8
+        label a = mg.get(i)
+        if not na(a)
+            a.set_text(mt.get(i))
+    for i = 0 to 7
+        label a = mg.get(i)
+        if not na(a) and not used.get(i)
+            string txt = mt.get(i)
+            for j = i + 1 to 8
+                label b = mg.get(j)
+                if not na(b) and not used.get(j) and math.round_to_mintick(a.get_y()) == math.round_to_mintick(b.get_y())
+                    used.set(j, true)
+                    txt += " / " + mt.get(j)
+                    b.set_text("")
+            a.set_text(txt)
+
+// ───────────── Opening prices and timestamps, most recent only (TFO)
+mark(string sess, color col, string txt, color vCol) =>
+    var line  oLn = na
+    var label oLb = na
+    var line  vLn = na
+    bool t     = not na(time(timeframe.period, sess, TZ))
+    bool first = t and not t[1]
+    if showOpen and tfOk
+        if first
+            oLn.delete()
+            oLb.delete()
+            oLn := line.new(bar_index, open, bar_index, open, color = col, style = line.style_dashed)
+            oLb := label.new(bar_index, open, txt, style = label.style_label_left, color = color(na), textcolor = cisdCol, size = size.small)
+        if not t and not na(oLn)
+            oLn.set_x2(bar_index)
+            oLb.set_x(bar_index)
+    if showStamp and tfOk and first
+        vLn.delete()
+        vLn := line.new(bar_index, high * 1.0001, bar_index, low, extend = extend.both, color = vCol, style = line.style_dotted)
+
+mark("0930-0931", color.blue, "09:30", color.green)
+mark("1200-1201", color.orange, "12:00", color.orange)
+mark("1600-1601", #ff0000, "16:00", color.red)
+
+// ───────────── Sweeps: check this bar against every level known at its open
+bool   buyTaken  = false
+bool   sellTaken = false
+string takenTxt  = ""
+int    nPool = pool.size()
+if nPool > 0
+    for i = nPool - 1 to 0
+        Liq l = pool.get(i)
+        if l.isHigh ? high > l.price : low < l.price
+            if l.isHigh
+                buyTaken := true
+            else
+                sellTaken := true
+            if str.length(takenTxt) < 40
+                takenTxt := takenTxt == "" ? l.name : takenTxt + " " + l.name
+            if l.name == "EQH"
+                eqhSet.remove(l.price)
+            else if l.name == "EQL"
+                eqlSet.remove(l.price)
+            // OutofOptions deletes a taken equal level; the other pool entries carry no line
+            l.ln.delete()
+            pool.remove(i)
+
+var int    swDir = 0    // 1 = buy-side swept (look for a short), -1 = sell-side swept (look for a long)
+var float  swExt = na
+var int    swBar = na
+var string swTxt = ""
+if buyTaken and sellTaken
+    swDir := 0
+else if buyTaken
+    swExt := swDir == 1 ? math.max(swExt, high) : high
+    swTxt := swDir == 1 ? swTxt : takenTxt
+    swDir := 1
+    swBar := bar_index
+else if sellTaken
+    swExt := swDir == -1 ? math.min(swExt, low) : low
+    swTxt := swDir == -1 ? swTxt : takenTxt
+    swDir := -1
+    swBar := bar_index
+else if swDir == 1
+    swExt := math.max(swExt, high)
+else if swDir == -1
+    swExt := math.min(swExt, low)
+if swDir != 0 and bar_index - swBar > sweepBars
+    swDir := 0
+
+// ───────────── CISD, ported line by line from MSL- CISD (body based)
+type CL
+    float price
+    int   x1
+    bool  completed
+    line  ln
+    label lb
+
+var array<CL> cBu = array.new<CL>()
+var array<CL> cBe = array.new<CL>()
+var float msTop = math.max(open, close)
+var float msBot = math.min(open, close)
+var bool  isBullPB = false
+var bool  isBearPB = false
+var float potTop = na
+var float potBot = na
+var int   bullBrk = na
+var int   bearBrk = na
+
+addCL(array<CL> arr, int x1, float price) =>
+    bool dup = false
+    if arr.size() > 0
+        CL lst = arr.last()
+        dup := lst.x1 == x1 and lst.price == price
+    if not dup
+        line  ln = na
+        label lb = na
+        if showCISD and not na(x1) and bar_index - x1 < 4900
+            ln := line.new(x1, price, bar_index + cisdExt, price, color = cisdCol, width = 1)
+            if cisdLbl
+                lb := label.new(bar_index + cisdExt, price, "CISD", color = color(na), textcolor = cisdCol, style = label.style_label_left, size = size.small, text_formatting = text.format_italic)
+        arr.push(CL.new(price, x1, false, ln, lb))
+    dup
+
+float bs1 = math.abs(close[1] - open[1])
+float bs2 = math.abs(close[2] - open[2])
+bool  validPB    = bs1 >= 0.5 * bs2
+bool  validCurPB = math.abs(close - open) >= 0.5 * bs1
+
+if validPB and close[1] > open[1] and not isBearPB
+    isBearPB := true
+    potTop   := open[1]
+    bullBrk  := bar_index - 1
+if validPB and close[1] < open[1] and not isBullPB
+    isBullPB := true
+    potBot   := open[1]
+    bearBrk  := bar_index - 1
+
+if isBullPB
+    if open < potBot
+        potBot  := open
+        bearBrk := bar_index
+    if close < open and open > potBot and validCurPB
+        potBot  := open
+        bearBrk := bar_index
+if isBearPB
+    if open > potTop
+        potTop  := open
+        bullBrk := bar_index
+    if close > open and open < potTop and validCurPB
+        potTop  := open
+        bullBrk := bar_index
+
+if math.min(open, close) < msBot
+    msBot := math.min(open, close)
+    if isBearPB and bar_index - bullBrk != 0
+        int k = bar_index - bullBrk
+        msTop    := math.max(math.max(open[k], close[k]), math.max(open[k + 1], close[k + 1]))
+        isBearPB := false
+        addCL(cBe, bullBrk, potTop)
+    else if isBearPB and close[1] > open[1] and close < open
+        msTop    := math.max(open[1], close[1])
+        isBearPB := false
+        potTop   := open
+        bullBrk  := bar_index
+        addCL(cBe, bullBrk, potTop)
+
+if math.max(open, close) > msTop
+    msTop := math.max(open, close)
+    if isBullPB and bar_index - bearBrk != 0
+        int k = bar_index - bearBrk
+        msBot    := math.min(math.min(open[k], close[k]), math.min(open[k + 1], close[k + 1]))
+        isBullPB := false
+        addCL(cBu, bearBrk, potBot)
+    else if isBullPB and close[1] < open[1] and close > open
+        msBot    := math.min(open[1], close[1])
+        isBullPB := false
+        potBot   := open
+        bearBrk  := bar_index
+        addCL(cBu, bearBrk, potBot)
+
+int maxKeep = cisdKeep ? cisdMax : 1
+while cBu.size() > maxKeep
+    CL o = cBu.shift()
+    o.ln.delete()
+    o.lb.delete()
+while cBe.size() > maxKeep
+    CL o = cBe.shift()
+    o.ln.delete()
+    o.lb.delete()
+
+bool bullCISD = false
+bool bearCISD = false
+if cBu.size() >= 1
+    int li = cBu.size() - 1
+    for i = 0 to li
+        CL c = cBu.get(i)
+        if not c.completed
+            if barstate.isconfirmed and close < c.price
+                c.completed := true
+                if i == li
+                    addCL(cBe, bullBrk, potTop)
+                    bearCISD := true
+            else
+                c.ln.set_x2(bar_index + cisdExt)
+                c.lb.set_x(bar_index + cisdExt)
+if cBe.size() >= 1
+    int li = cBe.size() - 1
+    for i = 0 to li
+        CL c = cBe.get(i)
+        if not c.completed
+            if barstate.isconfirmed and close > c.price
+                c.completed := true
+                if i == li
+                    addCL(cBu, bearBrk, potBot)
+                    bullCISD := true
+            else
+                c.ln.set_x2(bar_index + cisdExt)
+                c.lb.set_x(bar_index + cisdExt)
+
+// ───────────── FVG, multi timeframe (Nephew_Sam_ settings: wait for close, filled on close, delete after fill,
+// no extend). A box runs from the gap's first candle to 20 chart bars after it was found and keeps that length.
+// A gap is filled when a candle of its own timeframe closes through it.
+type Gap
+    float  top
+    float  bot
+    bool   bull
+    string tf
+    box    bx
+
+var array<Gap> gaps = array.new<Gap>()
+
+gapsFor(bool on, string tfIn, string name) =>
+    string tf = tfIn == "" ? timeframe.period : tfIn
+    bool nb = timeframe.change(tf)
+    [bU, bD, t1, lo1, hi1, lo3, hi3, c1, age] = request.security(syminfo.tickerid, tf, [low[1] > high[3], high[1] < low[3], time[3], low[1], high[1], low[3], high[3], close[1], last_bar_index - bar_index], lookahead = barmerge.lookahead_on)
+    bool okTf = on and (tfIn == "" or timeframe.in_seconds(tf) > timeframe.in_seconds())
+    if okTf and nb
+        int n = gaps.size()
+        if n > 0
+            for i = n - 1 to 0
+                Gap g = gaps.get(i)
+                if g.tf == name and (g.bull ? c1 < g.bot : c1 > g.top)
+                    g.bx.delete()
+                    gaps.remove(i)
+        if (bU or bD) and age <= fvgBack
+            float top = bU ? lo1 : lo3
+            float bot = bU ? hi3 : hi1
+            box bx = na
+            if showFVG
+                color bg = bU ? fvgBull : fvgBear
+                bx := box.new(t1, top, time + boxLen * tfMs, bot, xloc = xloc.bar_time, bgcolor = bg, border_color = color(na), text = fvgLbl ? name : "", text_size = size.small, text_halign = text.align_right, text_color = color.new(bg, 0))
+            gaps.push(Gap.new(top, bot, bU, name, bx))
+            if gaps.size() > 450
+                gaps.shift().bx.delete()
+
+// label follows the chosen timeframe: "" = chart, 15 = "15m FVG", 60 = "1h FVG", D = "D FVG"
+fvgName(string tf) =>
+    int s = timeframe.in_seconds(tf)
+    tf == "" ? "FVG" : (s < 3600 ? str.tostring(s / 60) + "m" : s < 86400 ? str.tostring(s / 3600) + "h" : tf) + " FVG"
+
+gapsFor(f1On, f1Tf, fvgName(f1Tf))
+gapsFor(f2On, f2Tf, fvgName(f2Tf))
+gapsFor(f3On, f3Tf, fvgName(f3Tf))
+gapsFor(f4On, f4Tf, fvgName(f4Tf))
+gapsFor(f5On, f5Tf, fvgName(f5Tf))
+
+// ───────────── Trade engine
+var int   tDir   = 0
+var float tEntry = na
+var float tStop  = na
+var float tTgt   = na
+var float tRisk  = na
+var int   tBar   = na
+var line  eLn = na
+var line  sLn = na
+var line  tLn = na
+var array<float> rs = array.new<float>()
+var int   dayTrades = 0
+var int   daySL = 0
+
+if timeframe.change("D")
+    dayTrades := 0
+    daySL     := 0
+
+bool flatNow = not na(time(timeframe.period, flatSes, TZ))
+bool inL  = not na(time(timeframe.period, lSes, TZ))
+bool inAM = not na(time(timeframe.period, mSes, TZ))
+bool inPM = not na(time(timeframe.period, pSes, TZ))
+bool inWin = (winL and inL) or (winAM and inAM) or (winPM and inPM)
+
+// manage the open trade (entered at the close of an earlier bar)
+if tDir != 0 and bar_index > tBar
+    float px = na
+    bool  stopped = false
+    if tDir == 1
+        if low <= tStop
+            px := math.min(open, tStop)
+            stopped := true
+        else if high >= tTgt
+            px := math.max(open, tTgt)
+    else
+        if high >= tStop
+            px := math.max(open, tStop)
+            stopped := true
+        else if low <= tTgt
+            px := math.min(open, tTgt)
+    if na(px) and flatNow
+        px := open
+    if not na(px)
+        float r = ((px - tEntry) * tDir - costPts) / tRisk
+        rs.push(r)
+        if stopped
+            daySL += 1
+        label.new(bar_index, tDir == 1 ? high : low, str.tostring(r, "+0.00;-0.00") + "R", style = tDir == 1 ? label.style_label_down : label.style_label_up, color = color(na), textcolor = r > 0 ? cOkT : cNoT, size = size.small)
+        tDir := 0
+    else
+        eLn.set_x2(bar_index)
+        sLn.set_x2(bar_index)
+        tLn.set_x2(bar_index)
+
+// ───────────── News lock, same list format as the Trade Checklist (Berlin time, "YYYY-MM-DD HH:MM H|M|G title").
+// A scheduled job can fill it on both scripts, e.g. from the ForexFactory calendar. H/M events block new entries around them; G (holiday) does not.
+string GN = "News lock"
+bool   newsOn   = input.bool(true, "Block entries around news", group = GN)
+string newsTxt  = input.text_area("", "USD events", group = GN)
+int    newsPre  = input.int(15, "Minutes before", minval = 0, group = GN)
+int    newsPost = input.int(5, "Minutes after", minval = 0, group = GN)
+var array<int> newsT = array.new<int>()
+if barstate.isfirst
+    for ln in str.split(newsTxt, "\n")
+        p = str.split(str.trim(ln), " ")
+        if p.size() >= 3 and p.get(2) != "G"
+            d  = str.split(p.get(0), "-")
+            hm = str.split(p.get(1), ":")
+            if d.size() == 3 and hm.size() == 2
+                newsT.push(timestamp("Europe/Berlin", int(str.tonumber(d.get(0))), int(str.tonumber(d.get(1))), int(str.tonumber(d.get(2))), int(str.tonumber(hm.get(0))), int(str.tonumber(hm.get(1)))))
+bool newsLock = false
+if newsOn
+    for ts in newsT
+        if time_close >= ts - newsPre * 60000 and time_close <= ts + newsPost * 60000
+            newsLock := true
+
+int   sig = 0
+float sE = na
+float sS = na
+float sT = na
+if sigOn and barstate.isconfirmed and tDir == 0 and inWin and not flatNow and not newsLock and dayTrades < maxTrades and daySL < maxSL
+    int dir = swDir == -1 and bullCISD ? 1 : swDir == 1 and bearCISD ? -1 : 0
+    if dir != 0
+        float stop = dir == 1 ? swExt - bufTicks * syminfo.mintick : swExt + bufTicks * syminfo.mintick
+        float risk = (close - stop) * dir
+        if risk > 0 and (maxRisk == 0 or risk <= maxRisk)
+            float tgt = na
+            if tgtMode == "Next liquidity"
+                for l in pool
+                    if l.isHigh == (dir == 1) and (l.price - close) * dir >= minRR * risk
+                        tgt := na(tgt) ? l.price : dir == 1 ? math.min(tgt, l.price) : math.max(tgt, l.price)
+            if na(tgt)
+                tgt := close + dir * fbRR * risk
+            sig := dir
+            sE  := close
+            sS  := stop
+            sT  := tgt
+            tDir   := dir
+            tEntry := close
+            tStop  := stop
+            tTgt   := tgt
+            tRisk  := risk
+            tBar   := bar_index
+            dayTrades += 1
+            swDir := 0
+            eLn := line.new(bar_index, close, bar_index, close, color = cisdCol, width = 1)
+            sLn := line.new(bar_index, stop, bar_index, stop, color = cNo, width = 1)
+            tLn := line.new(bar_index, tgt, bar_index, tgt, color = cOk, width = 1)
+            label.new(bar_index, dir == 1 ? low : high, (dir == 1 ? "▲ LONG" : "▼ SHORT") + "\n" + swTxt, style = dir == 1 ? label.style_label_up : label.style_label_down, color = dir == 1 ? cOkT : cNoT, textcolor = color.white, size = size.small)
+            alert('{"ultimate":"' + (dir == 1 ? "long" : "short") + '","symbol":"' + syminfo.tickerid + '","time":' + str.tostring(time_close) + ',"entry":' + str.tostring(close) + ',"stop":' + str.tostring(stop) + ',"target":' + str.tostring(tgt) + ',"swept":"' + swTxt + '"}', alert.freq_once_per_bar_close)
+
+// ───────────── Equal highs/lows, ported from OutofOptions. Known only at this close, so they join the pool after
+// the signal check.
+type Pt
+    float price
+    int   t
+    int   ot
+    int   b
+
+var array<Pt> hiStk = array.new<Pt>()
+var array<Pt> loStk = array.new<Pt>()
+int minDistMs = tfMs * eqMinDist
+
+while hiStk.size() > 0
+    if hiStk.last().price < high
+        hiStk.pop()
+    else
+        break
+while loStk.size() > 0
+    if loStk.last().price > low
+        loStk.pop()
+    else
+        break
+if barstate.isconfirmed
+    int otH = time
+    if hiStk.size() > 0
+        Pt lh = hiStk.last()
+        if lh.price == high
+            int tm = math.min(lh.ot, lh.t)
+            if time - tm > minDistMs
+                if not eqhSet.contains(high)
+                    eqhSet.put(high, true)
+                    addLiq(high, true, "EQH", line.new(lh.b, high, bar_index, high, color = showEQ ? eqHiCol : na, width = 1, extend = extend.right))
+            else
+                otH := tm
+    hiStk.push(Pt.new(high, time, otH, bar_index))
+    int otL = time
+    if loStk.size() > 0
+        Pt ll = loStk.last()
+        if ll.price == low
+            int tm = math.min(ll.ot, ll.t)
+            if time - tm > minDistMs
+                if not eqlSet.contains(low)
+                    eqlSet.put(low, true)
+                    addLiq(low, false, "EQL", line.new(ll.b, low, bar_index, low, color = showEQ ? eqLoCol : na, width = 1, extend = extend.right))
+            else
+                otL := ll.ot    // as in the original (highs use tm); only matters with a minimum distance above 0
+    loStk.push(Pt.new(low, time, otL, bar_index))
+
+// ───────────── SMT against a second index (display only, not part of the signal)
+// Compares the two swing highs (lows) of this chart with the other market's highs (lows) on the same bars:
+// one makes a higher high (lower low), the other does not = SMT divergence. Known smtLen bars after the swing.
+string GM = "SMT"
+bool   smtOn   = input.bool(true, "Show SMT", group = GM)
+string smtSym  = input.symbol("CME_MINI:ES1!", "Compare with", group = GM)
+int    smtLen  = input.int(3, "Swing strength (bars each side)", minval = 1, group = GM)
+int    smtKeep = input.int(6, "Keep last", minval = 1, group = GM)
+[oH, oL] = request.security(smtSym, timeframe.period, [high, low], lookahead = barmerge.lookahead_off)
+string smtName = array.get(str.split(smtSym, ":"), array.size(str.split(smtSym, ":")) - 1)
+float smtPh = ta.pivothigh(high, smtLen, smtLen)
+float smtPl = ta.pivotlow(low, smtLen, smtLen)
+var float spH = na
+var float spOH = na
+var int   spHB = na
+var float spL = na
+var float spOL = na
+var int   spLB = na
+var array<line>  smtLines = array.new<line>()
+var array<label> smtLbls  = array.new<label>()
+smtDraw(int b1, float p1, int b2, float p2, bool bear) =>
+    smtLines.push(line.new(b1, p1, b2, p2, color = cisdCol, width = 1, style = line.style_dashed))
+    smtLbls.push(label.new(b2, p2, bear ? "SMT short" : "SMT long", style = bear ? label.style_label_down : label.style_label_up, color = color(na), textcolor = cisdCol, size = size.small, text_formatting = text.format_italic))
+    if smtLines.size() > smtKeep
+        smtLines.shift().delete()
+        smtLbls.shift().delete()
+if smtOn and not na(smtPh)
+    float o = oH[smtLen]
+    if not na(spH) and not na(o) and not na(spOH) and ((smtPh > spH and o <= spOH) or (smtPh <= spH and o > spOH))
+        smtDraw(spHB, spH, bar_index - smtLen, smtPh, true)
+        alert("SMT short (" + smtName + ") at highs", alert.freq_once_per_bar_close)
+    spH := smtPh
+    spOH := o
+    spHB := bar_index - smtLen
+if smtOn and not na(smtPl)
+    float o = oL[smtLen]
+    if not na(spL) and not na(o) and not na(spOL) and ((smtPl < spL and o >= spOL) or (smtPl >= spL and o < spOL))
+        smtDraw(spLB, spL, bar_index - smtLen, smtPl, false)
+        alert("SMT long (" + smtName + ") at lows", alert.freq_once_per_bar_close)
+    spL := smtPl
+    spOL := o
+    spLB := bar_index - smtLen
+
+// ───────────── Consolidation (display only): the last N bars stay inside a band of at most X ATR.
+// Overlapping windows merge into one white box, so a long range is one box, not many.
+string GR = "Consolidation"
+bool  rngOn   = input.bool(true, "Show consolidation", group = GR)
+int   rngLen  = input.int(20, "Bars", minval = 5, group = GR)
+float rngMult = input.float(1.5, "Max height (ATR)", minval = 0.1, step = 0.1, group = GR)
+int   rngKeep = input.int(5, "Keep last", minval = 1, group = GR)
+float rngHi = ta.highest(high, rngLen)
+float rngLo = ta.lowest(low, rngLen)
+float rngAtr = ta.atr(100)
+bool  inRng = rngOn and tfOk and rngHi - rngLo <= rngMult * rngAtr
+var box rngBox = na
+var array<box> rngBoxes = array.new<box>()
+if inRng
+    if inRng[1] and not na(rngBox)
+        rngBox.set_right(bar_index)
+        rngBox.set_top(math.max(rngBox.get_top(), rngHi))
+        rngBox.set_bottom(math.min(rngBox.get_bottom(), rngLo))
+    else
+        rngBox := box.new(bar_index - rngLen + 1, rngHi, bar_index, rngLo, border_color = color.new(color.white, 20), bgcolor = color.new(color.white, 65))
+        rngBoxes.push(rngBox)
+        if rngBoxes.size() > rngKeep
+            rngBoxes.shift().delete()
+
+// ───────────── Outputs for automation (data window) and alerts
+plot(sig, "Signal", display = display.data_window)
+plot(sE, "Entry", display = display.data_window)
+plot(sS, "Stop", display = display.data_window)
+plot(sT, "Target", display = display.data_window)
+plot(tDir, "Position", display = display.data_window)
+plot(swDir, "Sweep", display = display.data_window)
+alertcondition(sig == 1, "Ultimate long", "Ultimate LONG {{ticker}} at {{close}}")
+alertcondition(sig == -1, "Ultimate short", "Ultimate SHORT {{ticker}} at {{close}}")
+
+// ───────────── Stats (in-sample, loaded bars only, costs included)
+statRow(table tb, int r, string name, string val, color col) =>
+    tb.cell(0, r, name, bgcolor = cRow, text_color = cTxt, text_halign = text.align_left, text_size = size.small)
+    tb.cell(1, r, val, bgcolor = cRow, text_color = col, text_halign = text.align_right, text_size = size.small, text_font_family = font.family_monospace, text_formatting = text.format_bold)
+
+if showStats and barstate.islast
+    int   n = rs.size()
+    float sum = n > 0 ? rs.sum() : 0.0
+    float avg = n > 0 ? rs.avg() : na
+    float sd  = n > 1 ? rs.stdev(false) : na
+    float tst = n > 1 and sd > 0 ? avg / (sd / math.sqrt(n)) : na
+    int   win = 0
+    for r in rs
+        if r > 0
+            win += 1
+    color avgCol = na(avg) or avg == 0 ? cDim : avg > 0 ? cOk : cNo
+    color sumCol = sum == 0 ? cDim : sum > 0 ? cOk : cNo
+    color tCol   = na(tst) ? cDim : tst >= 2 ? cOk : tst <= -2 ? cNo : cDim
+    var table tb = table.new(position.bottom_right, 2, 7, frame_color = color.new(#ffffff, 65), frame_width = 1, border_color = cEdge, border_width = 1)
+    tb.cell(0, 0, "ULTIMATE · STATS", bgcolor = cHead, text_color = cAcc, text_halign = text.align_left, text_size = size.small, text_formatting = text.format_bold)
+    tb.merge_cells(0, 0, 1, 0)
+    tb.cell(0, 1, "chart bars only, costs included", bgcolor = cHead, text_color = cDim, text_halign = text.align_left, text_size = size.tiny)
+    tb.merge_cells(0, 1, 1, 1)
+    statRow(tb, 2, "Trades", str.tostring(n), cTxt)
+    statRow(tb, 3, "Win rate", n > 0 ? str.tostring(100.0 * win / n, "0") + "%" : "-", cTxt)
+    statRow(tb, 4, "Avg R (net)", n > 0 ? str.tostring(avg, "+0.00;-0.00") : "-", avgCol)
+    statRow(tb, 5, "Sum R", str.tostring(sum, "+0.0;-0.0"), sumCol)
+    statRow(tb, 6, "t (edge at ≥ 2)", na(tst) ? "-" : str.tostring(tst, "0.00") + (math.abs(tst) < 2 ? "  no edge" : ""), tCol)
+
+// ───────────── Signature
+bool showSig = input.bool(true, "Show signature", group = "Signature")
+if showSig and barstate.islast
+    var table sg = table.new(position.bottom_center, 1, 1)
+    sg.cell(0, 0, "SDF. · Sense. Decide. Function.", text_color = color.new(#9d174d, 25), text_size = size.small, text_formatting = text.format_bold)

@@ -21,9 +21,9 @@ Every part can be switched on and off on its own, like the originals.
 | Equal highs / lows from higher timeframes (M30, H1, H4, D by default), e.g. on a 1-minute chart | new | *Equal highs & lows (HTF)* |
 | CISD levels | MSL- CISD | *CISD → Show levels* |
 | CISD from higher timeframes (M15, H1, H4, D by default) | new | *CISD (HTF)* |
-| Order blocks from higher timeframes (H1, H4, D by default; M15 available) | new | *Order blocks (HTF)* |
-| FVG / iFVG on up to five timeframes | FVG/iFVG (Nephew_Sam_), rebuilt | *Show FVG*, one switch per timeframe; *Show iFVG*, *iFVG only from timeframe* (default 1h) |
-| SMT divergence against a second index (ES by default), labelled **SMT long / SMT short** | new | *Show SMT* |
+| Order blocks from higher timeframes (H1, H4, D, M15; all off by default) | new | *Order blocks (HTF)* |
+| FVG / iFVG on up to five timeframes | FVG/iFVG (Nephew_Sam_), rebuilt | *Show FVG*, one switch per timeframe; *Show iFVG* (off by default), *iFVG only from timeframe* (default 1h) |
+| SMT divergence against the partner index in the same contract month (NQZ2026 with ESZ2026, MNQ with MES), labelled **SMT long / SMT short** | new | *Show SMT*, *Same contract month as the chart* |
 | Consolidation ranges as white boxes (10 bars within 0.8 x the average 10-bar band and going nowhere; the box holds until a close outside it) | new | *Show consolidation* |
 | News lock around USD events | new | *Block entries around news* |
 | Signal engine with JSON alerts; label shows entry, stop and target | new | *Signals* (off by default) |
@@ -89,6 +89,8 @@ News list format, one event per line:
 
 ## Changes
 
+- **v1, update 5 (08.12.2026, TradingView version 6.0)** — Ultimate: order blocks and iFVGs off by default; SMT compares with
+  the partner index in the chart's own contract month (NQZ2026 with ESZ2026) instead of the continuous ES1!.
 - **v1, update 4 (08.12.2026, TradingView version 5.0)** — Ultimate: consolidation is measured against its own timeframe
   (10-bar band at most 0.8 x its 100-bar average, efficiency ratio at most 0.2), so small ranges on 1m show up; signals are
   off by default and their label shows entry, stop and target; the iFVG switch is called *Show iFVG*.

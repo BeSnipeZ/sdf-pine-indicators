@@ -93,7 +93,7 @@ bool   showFVG = input.bool(true, "Show FVG", group = GF)
 int    fvgBack = input.int(300, "Max bars back to find FVGs", minval = 10, tooltip = "Counted in bars of each FVG's own timeframe", group = GF)
 int    boxLen  = input.int(20, "Length of boxes (bars)", minval = 1, group = GF)
 bool   fvgLbl  = input.bool(true, "Show labels", group = GF)
-bool   showIfvg = input.bool(true, "Show iFVG (closed-through FVGs stay as inverse FVGs)", tooltip = "A gap closed through by a candle of its own timeframe flips color, is labelled \"1h iFVG\" and stays until a candle closes back through its far side", group = GF)
+bool   showIfvg = input.bool(false, "Show iFVG (closed-through FVGs stay as inverse FVGs)", tooltip = "A gap closed through by a candle of its own timeframe flips color, is labelled \"1h iFVG\" and stays until a candle closes back through its far side", group = GF)
 string ifvgMin  = input.timeframe("60", "iFVG only from timeframe", tooltip = "Lower-timeframe gaps are deleted when closed through, as before. Default 60: only 1h, 4h and D gaps turn into iFVGs", group = GF)
 color  fvgBull = input.color(color.new(#00E676, 90), "Bullish", inline = "FC", group = GF)
 color  fvgBear = input.color(color.new(#F23645, 90), "Bearish", inline = "FC", group = GF)
@@ -773,7 +773,13 @@ if barstate.isconfirmed
 // one makes a higher high (lower low), the other does not = SMT divergence. Known smtLen bars after the swing.
 string GM = "SMT"
 bool   smtOn   = input.bool(true, "Show SMT", group = GM)
-string smtSym  = input.symbol("CME_MINI:ES1!", "Compare with", group = GM)
+bool   smtAuto = input.bool(true, "Same contract month as the chart", tooltip = "NQ <-> ES, MNQ <-> MES, YM -> ES, RTY -> ES with the chart's own expiry: NQZ2026 compares with ESZ2026, NQ1! with ES1!. Other symbols use the field below", group = GM)
+string smtFix  = input.symbol("CME_MINI:ES1!", "Compare with (when not automatic)", group = GM)
+smtPartner(string r) =>
+    r == "NQ" ? "ES" : r == "ES" ? "NQ" : r == "MNQ" ? "MES" : r == "MES" ? "MNQ" : r == "YM" or r == "RTY" ? "ES" : r == "MYM" or r == "M2K" ? "MES" : ""
+string smtPr   = smtPartner(syminfo.root)
+string smtEx   = smtPr == "" ? syminfo.prefix : smtPr == "ES" or smtPr == "NQ" or smtPr == "MES" or smtPr == "MNQ" ? "CME_MINI" : syminfo.prefix
+string smtSym  = smtAuto and smtPr != "" ? smtEx + ":" + str.replace(syminfo.ticker, syminfo.root, smtPr) : smtFix
 int    smtLen  = input.int(3, "Swing strength (bars each side)", minval = 1, group = GM)
 int    smtKeep = input.int(6, "Keep last", minval = 1, group = GM)
 [oH, oL] = request.security(smtSym, timeframe.period, [high, low], lookahead = barmerge.lookahead_off)
@@ -1105,11 +1111,11 @@ chHtf(ch4On, ch4Tf)
 // a close below its low (same rule as the checklist's HTF OB). The box runs right until a chart candle closes
 // through the far side.
 string GOB = "Order blocks (HTF)"
-bool   ob1On = input.bool(true, "", inline = "O1", group = GOB)
+bool   ob1On = input.bool(false, "", inline = "O1", group = GOB)
 string ob1Tf = input.timeframe("60", "Timeframe 1", inline = "O1", group = GOB)
-bool   ob2On = input.bool(true, "", inline = "O2", group = GOB)
+bool   ob2On = input.bool(false, "", inline = "O2", group = GOB)
 string ob2Tf = input.timeframe("240", "Timeframe 2", inline = "O2", group = GOB)
-bool   ob3On = input.bool(true, "", inline = "O3", group = GOB)
+bool   ob3On = input.bool(false, "", inline = "O3", group = GOB)
 string ob3Tf = input.timeframe("D", "Timeframe 3", inline = "O3", group = GOB)
 bool   ob4On = input.bool(false, "", inline = "O4", group = GOB)
 string ob4Tf = input.timeframe("15", "Timeframe 4", inline = "O4", group = GOB)

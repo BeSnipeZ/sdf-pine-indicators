@@ -1147,11 +1147,11 @@ obDraw(bool on, string tf) =>
     var array<box> up = array.new<box>()
     var array<box> dn = array.new<box>()
     if show and not na(oBt)
-        up.push(box.new(oBtm, oBt, time, oBb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBull, border_color = color(na), text = tag + "+", text_size = size.tiny, text_halign = text.align_left, text_color = color.new(obBull, 0)))
+        up.push(box.new(oBtm, oBt, time, oBb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBull, border_color = color(na), text = tag + "+", text_size = size.tiny, text_halign = text.align_right, text_color = color.new(obBull, 0)))
         if up.size() > obKeep
             up.shift().delete()
     if show and not na(oSt)
-        dn.push(box.new(oStm, oSt, time, oSb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBear, border_color = color(na), text = tag + "-", text_size = size.tiny, text_halign = text.align_left, text_color = color.new(obBear, 0)))
+        dn.push(box.new(oStm, oSt, time, oSb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBear, border_color = color(na), text = tag + "-", text_size = size.tiny, text_halign = text.align_right, text_color = color.new(obBear, 0)))
         if dn.size() > obKeep
             dn.shift().delete()
     // invalid = a chart candle closes through the far side

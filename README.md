@@ -26,8 +26,13 @@ Every part can be switched on and off on its own, like the originals.
 | SMT divergence against the partner index in the same contract month (NQZ2026 with ESZ2026, MNQ with MES), labelled **SMT long / SMT short** | new | *Show SMT*, *Same contract month as the chart* |
 | Consolidation ranges as white boxes (10 bars within 0.8 x the average 10-bar band and going nowhere; the box holds until a close outside it) | new | *Show consolidation* |
 
-**Display only.** Ultimate draws levels and zones; it gives no entry signals. The settings are numbered 1 to 11
+**Display only.** Ultimate draws levels and zones; it gives no entry signals. The settings are numbered 0 to 11
 in the order the parts appear, and every group starts with its own on/off switch.
+
+**Every look is adjustable.** *0 · General* sets the text size of every label (Tiny / Small / Normal / Large), the line
+width of every line and the label text colour. Each part has its own colours, a line style (solid / dashed / dotted)
+where it draws lines and a switch for its labels; opening lines and timestamps have one colour each, and the signature
+can be moved or hidden.
 
 **Higher-timeframe levels** (each on up to four timeframes, one switch each) have a master switch per group plus one switch per timeframe:
 
@@ -72,6 +77,8 @@ auto check reads NQZ2026 (switch *Check the Nasdaq contract on an ES chart*).
 - **SMT** — against the partner index in the chart's own contract month (ESZ2026 with NQZ2026), says long or short and whether it matches the sweep.
 - **News** — USD events (Berlin time, same format as ForexFactory), a red lock window before and after
   high and medium impact events, holidays in grey.
+- **Style** — position, text size (tiny to large), glass transparency, colours for headings, met and not met, and a
+  switch for each section (targets, SMT, news, signature). Hidden news still lock the title around H/M events.
 
 News list format, one event per line:
 
@@ -87,6 +94,9 @@ News list format, one event per line:
 
 Versions count from 1.0 on 08.12.2026 (TradingView's own counter keeps running).
 
+- **Version 1.1 (08.12.2026)** — Ultimate (TradingView 10.0): new group *0 · General* (text size, line width, label
+  text colour), line styles, colours and label switches for every part, signature position. Checklist (TradingView 5.0):
+  section switches, colours, large text. Logic unchanged in both.
 - **Version 1.0 (08.12.2026)** — Ultimate (TradingView 9.0): display only, settings numbered 1 to 11, every group starts with
   an on/off switch. Checklist (TradingView 4.0): on an ES chart every auto check reads the Nasdaq contract of the same month
   (ESZ2026 -> NQZ2026, MES -> MNQ), so Ultimate on NQ and the checklist on ES judge the same contract; SMT compares NQ with

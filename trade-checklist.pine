@@ -2,10 +2,10 @@
 // This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
 // © BeSnipeZ · SDF. — Sense. Decide. Function.
 //
-// Trade Checklist v1.0 — an ICT entry checklist as a table: manual ticks plus automatic checks (sweep, displacement,
+// Trade Checklist v1.1 — an ICT entry checklist as a table: manual ticks plus automatic checks (sweep, displacement,
 // inverted leg FVG, FVG reaction, FVG size, bar count, targets), SMT against a second index and a USD news list
 // with a lock window. Display only; it places no orders.
-indicator("Trade Checklist [SDF] v1", "Checklist v1", overlay = true)
+indicator("Trade Checklist [SDF] v1", "Checklist", overlay = true)
 
 g1 = "Checklist (tick = manual, auto checks add to it)"
 c1 = input.bool(false, "Trade with bias", group = g1)
@@ -49,7 +49,7 @@ smtPartner(string r) =>
 smtLen  = input.int(20, "SMT: swing lookback (bars)", group = g4)
 smtNew  = input.int(5, "SMT: new extreme within last x bars", group = g4)
 g6 = "Style"
-tSize   = input.string(size.small, "Text size", options = [size.tiny, size.small, size.normal], group = g6)
+tSize   = input.string(size.small, "Text size", options = [size.tiny, size.small, size.normal, size.large], group = g6)
 glass   = input.int(20, "Glass transparency (0 = solid, 90 = almost invisible)", minval = 0, maxval = 90, group = g6)
 // appended at the end so the saved in_ numbers stay the same
 newsToday = input.bool(true, "Only today's events (all, also past)", group = g5)
@@ -386,12 +386,17 @@ cRow  = color.new(#1e222d, glass)
 cEdge = color.new(#ffffff, 82)
 cTxt  = #eceff4
 cDim  = #b8bcc6
-cOk   = #00c896
-cNo   = #ff4d5e
 cWarn = #ffb340
 cHigh = #ff6b6b
 cGray = #a7abb5
-cAcc  = #38bdf8  // headings only: accent color without meaning
+// appended after every other input, so the saved in_ numbers stay the same (in_26 = USD events for the news job)
+cAcc    = input.color(#38bdf8, "Colors: headings, met, not met", inline = "COL", group = g6)
+cOk     = input.color(#00c896, "", inline = "COL", group = g6)
+cNo     = input.color(#ff4d5e, "", inline = "COL", group = g6)
+showTg  = input.bool(true, "Show targets", group = g6)
+showSmt = input.bool(true, "Show SMT", group = g6)
+showNw  = input.bool(true, "Show news", tooltip = "Hidden news still lock the title around H/M events.", group = g6)
+showSg  = input.bool(true, "Show signature", group = g6)
 mono  = font.family_monospace
 tint(c) => color.new(c, math.min(glass + 35, 92))
 
@@ -426,65 +431,69 @@ if barstate.islast
     row(7, "FVG reaction", k6, useAuto)
     row(8, "FVG size", k7, useAuto)
     row(9, "Bar count", k8, useAuto)
-    hdr(10, "▍TARGETS", cAcc)
-    row(11, "Equal H/L · " + tfName(eqTf), q1, useAuto)
-    row(12, "Session H / L", q2, useAuto)
-    row(13, "News H / L", q3, useAuto)
-    row(14, "HTF swing point", q4, useAuto)
-    row(15, "HTF order block", q5, useAuto)
-    row(16, "HTF FVG · M15+", q6, useAuto)
-    // SMT: green = matches the sweep direction, orange = against it, grey = none
-    smtCol = not smtOn ? cDim : smtDir == dir ? cOk : cWarn
-    hdr(17, "▍SMT · " + anaTk + " vs " + oTk, cAcc)
-    wide(18, smtOn ? smtTxt + (dir == 0 ? "" : smtDir == dir ? " · matches" : " · against sweep") : "no SMT", smtOn ? color.new(smtCol, math.max(glass, 25)) : cRow, smtOn ? color.white : cDim, false)
-    // News: red = lock window, grey = holiday (whole day, no lock)
-    hdr(19, "▍NEWS · USD · Berlin", cAcc)
-    // clear old rows, or expired events stay at the bottom
-    table.clear(t, 0, 20, 1, 25)
-    shown = 0
-    // events at the same time as the last shown one come along (max 6 rows)
-    lastTs = -1
-    nextI = -1
-    todayLeft = false
-    today = str.format_time(timenow, "yyyyMMdd", "Europe/Berlin")
-    if nT.size() > 0
-        for k = 0 to nT.size() - 1
-            i = nOrd.get(k)
-            ts = nT.get(i)
-            imp = nImp.get(i)
-            allDay = imp == "G"
-            isOpen = timenow <= ts + (allDay ? 86400000 : newsPost * 60000)
-            isToday = str.format_time(ts, "yyyyMMdd", "Europe/Berlin") == today
-            if isOpen and isToday
-                todayLeft := true
-            if isOpen and not isToday and nextI < 0
-                nextI := i
-            // "only today": all of today's events, also past; otherwise the next N
-            pick = newsToday ? isToday : isOpen and (shown < newsMax or ts == lastTs)
-            if pick and shown < 6
-                m = math.round((ts - timenow) / 60000)
-                lock = isOpen and not allDay and timenow >= ts - newsPre * 60000
-                left = not isOpen ? "past" : m <= 0 ? (allDay ? "today" : "now") : m >= 1440 ? str.tostring(math.floor(m / 1440)) + "d" : m >= 60 ? str.tostring(math.floor(m / 60)) + "h" + str.tostring(m % 60, "00") : str.tostring(m) + "m"
-                impCol = not isOpen ? cDim : imp == "H" ? cHigh : imp == "M" ? cWarn : cGray
-                bg = lock ? color.new(cNo, math.max(glass - 10, 0)) : cRow
-                when = allDay ? str.format_time(ts, "dd.MM. ", "Europe/Berlin") + "all day" : str.format_time(ts, "dd.MM. HH:mm", "Europe/Berlin")
-                table.cell(t, 0, 20 + shown, (isOpen ? "● " : "✓ ") + when + "  " + nN.get(i), bgcolor = bg, text_color = lock ? color.white : not isOpen ? cDim : allDay ? cGray : cTxt, text_halign = text.align_left, text_size = tSize, text_font_family = mono)
-                table.cell(t, 1, 20 + shown, lock ? "⛔ " + left : left, bgcolor = bg, text_color = lock ? color.white : impCol, text_halign = text.align_right, text_size = tSize, text_font_family = mono, text_formatting = text.format_bold)
-                shown += 1
-                lastTs := ts
-    // nothing left today: show the next event as an outlook
-    if newsToday and not todayLeft and nextI >= 0 and shown < 6
-        ts = nT.get(nextI)
-        m = math.round((ts - timenow) / 60000)
-        left = m >= 1440 ? str.tostring(math.floor(m / 1440)) + "d" : m >= 60 ? str.tostring(math.floor(m / 60)) + "h" + str.tostring(m % 60, "00") : str.tostring(m) + "m"
-        when = nImp.get(nextI) == "G" ? str.format_time(ts, "dd.MM. ", "Europe/Berlin") + "all day" : str.format_time(ts, "dd.MM. HH:mm", "Europe/Berlin")
-        table.cell(t, 0, 20 + shown, "→ next: " + when + "  " + nN.get(nextI), bgcolor = cRow, text_color = cDim, text_halign = text.align_left, text_size = tSize, text_font_family = mono)
-        table.cell(t, 1, 20 + shown, left, bgcolor = cRow, text_color = cDim, text_halign = text.align_right, text_size = tSize, text_font_family = mono)
-        shown += 1
-    if shown == 0
-        wide(20, nT.size() > 0 ? "⚠ list outdated, enter the new week" : "no events, update the list", cRow, nT.size() > 0 ? cWarn : cDim, false)
+    if showTg
+        hdr(10, "▍TARGETS", cAcc)
+        row(11, "Equal H/L · " + tfName(eqTf), q1, useAuto)
+        row(12, "Session H / L", q2, useAuto)
+        row(13, "News H / L", q3, useAuto)
+        row(14, "HTF swing point", q4, useAuto)
+        row(15, "HTF order block", q5, useAuto)
+        row(16, "HTF FVG · M15+", q6, useAuto)
+    if showSmt
+        // SMT: green = matches the sweep direction, orange = against it, grey = none
+        smtCol = not smtOn ? cDim : smtDir == dir ? cOk : cWarn
+        hdr(17, "▍SMT · " + anaTk + " vs " + oTk, cAcc)
+        wide(18, smtOn ? smtTxt + (dir == 0 ? "" : smtDir == dir ? " · matches" : " · against sweep") : "no SMT", smtOn ? color.new(smtCol, math.max(glass, 25)) : cRow, smtOn ? color.white : cDim, false)
+    if showNw
+        // News: red = lock window, grey = holiday (whole day, no lock)
+        hdr(19, "▍NEWS · USD · Berlin", cAcc)
+        // clear old rows, or expired events stay at the bottom
+        table.clear(t, 0, 20, 1, 25)
+        shown = 0
+        // events at the same time as the last shown one come along (max 6 rows)
+        lastTs = -1
+        nextI = -1
+        todayLeft = false
+        today = str.format_time(timenow, "yyyyMMdd", "Europe/Berlin")
+        if nT.size() > 0
+            for k = 0 to nT.size() - 1
+                i = nOrd.get(k)
+                ts = nT.get(i)
+                imp = nImp.get(i)
+                allDay = imp == "G"
+                isOpen = timenow <= ts + (allDay ? 86400000 : newsPost * 60000)
+                isToday = str.format_time(ts, "yyyyMMdd", "Europe/Berlin") == today
+                if isOpen and isToday
+                    todayLeft := true
+                if isOpen and not isToday and nextI < 0
+                    nextI := i
+                // "only today": all of today's events, also past; otherwise the next N
+                pick = newsToday ? isToday : isOpen and (shown < newsMax or ts == lastTs)
+                if pick and shown < 6
+                    m = math.round((ts - timenow) / 60000)
+                    lock = isOpen and not allDay and timenow >= ts - newsPre * 60000
+                    left = not isOpen ? "past" : m <= 0 ? (allDay ? "today" : "now") : m >= 1440 ? str.tostring(math.floor(m / 1440)) + "d" : m >= 60 ? str.tostring(math.floor(m / 60)) + "h" + str.tostring(m % 60, "00") : str.tostring(m) + "m"
+                    impCol = not isOpen ? cDim : imp == "H" ? cHigh : imp == "M" ? cWarn : cGray
+                    bg = lock ? color.new(cNo, math.max(glass - 10, 0)) : cRow
+                    when = allDay ? str.format_time(ts, "dd.MM. ", "Europe/Berlin") + "all day" : str.format_time(ts, "dd.MM. HH:mm", "Europe/Berlin")
+                    table.cell(t, 0, 20 + shown, (isOpen ? "● " : "✓ ") + when + "  " + nN.get(i), bgcolor = bg, text_color = lock ? color.white : not isOpen ? cDim : allDay ? cGray : cTxt, text_halign = text.align_left, text_size = tSize, text_font_family = mono)
+                    table.cell(t, 1, 20 + shown, lock ? "⛔ " + left : left, bgcolor = bg, text_color = lock ? color.white : impCol, text_halign = text.align_right, text_size = tSize, text_font_family = mono, text_formatting = text.format_bold)
+                    shown += 1
+                    lastTs := ts
+        // nothing left today: show the next event as an outlook
+        if newsToday and not todayLeft and nextI >= 0 and shown < 6
+            ts = nT.get(nextI)
+            m = math.round((ts - timenow) / 60000)
+            left = m >= 1440 ? str.tostring(math.floor(m / 1440)) + "d" : m >= 60 ? str.tostring(math.floor(m / 60)) + "h" + str.tostring(m % 60, "00") : str.tostring(m) + "m"
+            when = nImp.get(nextI) == "G" ? str.format_time(ts, "dd.MM. ", "Europe/Berlin") + "all day" : str.format_time(ts, "dd.MM. HH:mm", "Europe/Berlin")
+            table.cell(t, 0, 20 + shown, "→ next: " + when + "  " + nN.get(nextI), bgcolor = cRow, text_color = cDim, text_halign = text.align_left, text_size = tSize, text_font_family = mono)
+            table.cell(t, 1, 20 + shown, left, bgcolor = cRow, text_color = cDim, text_halign = text.align_right, text_size = tSize, text_font_family = mono)
+            shown += 1
+        if shown == 0
+            wide(20, nT.size() > 0 ? "⚠ list outdated, enter the new week" : "no events, update the list", cRow, nT.size() > 0 ? cWarn : cDim, false)
     // signature
-    wide(26, "SDF. · Sense. Decide. Function.", cHead, color.new(#f472b6, 10), false)
+    if showSg
+        wide(26, "SDF. · Sense. Decide. Function.", cHead, color.new(#f472b6, 10), false)
 
 // target levels in the data window, so every auto check can be read and verified
 plot(eqHp, "EQH (eq TF)", display = display.data_window)

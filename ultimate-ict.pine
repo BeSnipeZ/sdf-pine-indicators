@@ -15,6 +15,17 @@ indicator("Ultimate ICT [SDF] v1", "Ultimate v1", overlay = true, max_boxes_coun
 
 const string TZ = "America/New_York"
 
+// ───────────── General: text size, line width and label text for every drawing
+string GG = "0 · General"
+string txtSz = input.string("Small", "Text size", options = ["Tiny", "Small", "Normal", "Large"], tooltip = "Small = as designed (level tags tiny, the rest small). Each step moves both one size.", group = GG)
+int    lnW   = input.int(1, "Line width", minval = 1, maxval = 4, tooltip = "Confirmed HTF CISD lines are drawn one step thicker", group = GG)
+color  ink   = input.color(#363A45, "Label text", tooltip = "Text of opening prices and HTF equal highs/lows. Dark by default for light chart backgrounds.", group = GG)
+int    szI   = txtSz == "Tiny" ? 0 : txtSz == "Small" ? 1 : txtSz == "Normal" ? 2 : 3
+string sMain = szI == 0 ? size.tiny : szI == 1 ? size.small : szI == 2 ? size.normal : size.large
+string sSub  = szI <= 1 ? size.tiny : szI == 2 ? size.small : size.normal
+lnStyle(string s) =>
+    s == "Solid" ? line.style_solid : s == "Dashed" ? line.style_dashed : line.style_dotted
+
 // ───────────── Killzones (TFO)
 string GK = "1 · Killzones"
 bool   showKZ  = input.bool(true, "Show boxes", group = GK)
@@ -54,8 +65,15 @@ color wCol = input.color(#089981, "", inline = "W", group = GP)
 bool  moOn  = input.bool(true, "Month high/low", inline = "MO", group = GP)
 bool  moMid = input.bool(true, "Midline", inline = "MO", group = GP)
 color moCol = input.color(#F23645, "", inline = "MO", group = GP)
+string perSty = input.string("Dotted", "Line style D/W/M", options = ["Solid", "Dashed", "Dotted"], group = GP)
 bool  showOpen  = input.bool(true, "Opening prices NY Open / Midday / Close", group = GP)
 bool  showStamp = input.bool(true, "Timestamps NY Open / Midday / Close", group = GP)
+color opCol1 = input.color(color.blue, "Opening lines", inline = "OP", group = GP)
+color opCol2 = input.color(color.orange, "", inline = "OP", group = GP)
+color opCol3 = input.color(#ff0000, "", inline = "OP", tooltip = "NY Open, Midday, Close", group = GP)
+color stCol1 = input.color(color.green, "Timestamp lines", inline = "ST", group = GP)
+color stCol2 = input.color(color.orange, "", inline = "ST", group = GP)
+color stCol3 = input.color(color.red, "", inline = "ST", tooltip = "NY Open, Midday, Close", group = GP)
 string tfLimit  = input.timeframe("30", "Timeframe limit for drawings", group = GP)
 
 // ───────────── Equal highs / lows (OutofOptions)
@@ -64,6 +82,7 @@ bool  showEQ    = input.bool(true, "Show equal highs/lows", group = GE)
 int   eqMinDist = input.int(0, "Minimum distance (bars)", minval = 0, group = GE)
 color eqHiCol   = input.color(#4CAF50, "Highs", inline = "EQ", group = GE)
 color eqLoCol   = input.color(#F23645, "Lows", inline = "EQ", group = GE)
+string eqSty   = input.string("Solid", "Line style", options = ["Solid", "Dashed", "Dotted"], group = GE)
 
 // ───────────── CISD (MSL)
 string GC = "4 · CISD"
@@ -73,6 +92,7 @@ bool  cisdKeep = input.bool(false, "Keep past levels", inline = "CK", group = GC
 int   cisdMax  = input.int(10, "Max per side", minval = 1, maxval = 200, inline = "CK", group = GC)
 int   cisdExt  = input.int(5, "Extend (bars)", minval = 0, maxval = 100, group = GC)
 bool  cisdLbl  = input.bool(true, "Show labels", group = GC)
+string cisdSty = input.string("Solid", "Line style", options = ["Solid", "Dashed", "Dotted"], group = GC)
 
 // ───────────── FVG (Nephew_Sam_)
 string GF = "5 · FVG"
@@ -94,19 +114,6 @@ int    boxLen  = input.int(20, "Length of boxes (bars)", minval = 1, group = GF)
 bool   fvgLbl  = input.bool(true, "Show labels", group = GF)
 color  fvgBull = input.color(color.new(#00E676, 90), "Bullish", inline = "FC", group = GF)
 color  fvgBear = input.color(color.new(#F23645, 90), "Bearish", inline = "FC", group = GF)
-
-// ───────────── Own elements: the palette of the Trade Checkliste, color only by meaning
-color cHead = color.new(#0b0e14, 5)
-color cRow  = color.new(#1e222d, 20)
-color cEdge = color.new(#ffffff, 82)
-color cTxt  = #eceff4
-color cDim  = #b8bcc6
-color cOk   = #00c896
-color cNo   = #ff4d5e
-color cAcc  = #38bdf8
-// on-chart text sits on the beige chart background (#C2BAAE): the table colors above are too light there
-color cOkT  = #00704f
-color cNoT  = #b4232f
 
 // ───────────── Common
 bool tfOk = timeframe.in_seconds() <= timeframe.in_seconds(tfLimit)
@@ -160,16 +167,16 @@ kz(bool on, string name, string sess, color col) =>
             if boxes.size() > kzLimit
                 boxes.pop().delete()
             if showPiv
-                hiLn.unshift(line.new(bar_index, high, bar_index, high, color = c0, width = 1))
-                loLn.unshift(line.new(bar_index, low, bar_index, low, color = c0, width = 1))
+                hiLn.unshift(line.new(bar_index, high, bar_index, high, color = c0, width = lnW))
+                loLn.unshift(line.new(bar_index, low, bar_index, low, color = c0, width = lnW))
                 hiOk := true
                 loOk := true
                 if hiLn.size() > kzLimit
                     hiLn.pop().delete()
                     loLn.pop().delete()
                 if pivLbl
-                    hiLb.unshift(label.new(bar_index, high, name + " High", style = label.style_label_left, color = color(na), textcolor = c0, size = size.tiny))
-                    loLb.unshift(label.new(bar_index, low, name + " Low", style = label.style_label_left, color = color(na), textcolor = c0, size = size.tiny))
+                    hiLb.unshift(label.new(bar_index, high, name + " High", style = label.style_label_left, color = color(na), textcolor = c0, size = sSub))
+                    loLb.unshift(label.new(bar_index, low, name + " Low", style = label.style_label_left, color = color(na), textcolor = c0, size = sSub))
                     if hiLb.size() > kzLimit
                         hiLb.pop().delete()
                         loLb.pop().delete()
@@ -272,14 +279,14 @@ period(bool isNew, float h, float l, string tag, color col, bool on, bool mid) =
             mB.get(0).set_x(bar_index)
         if isNew and not na(h)
             color c0 = color.new(col, 0)
-            hL.unshift(line.new(bar_index, h, bar_index, h, color = col, style = line.style_dotted))
-            lL.unshift(line.new(bar_index, l, bar_index, l, color = col, style = line.style_dotted))
-            hB.unshift(label.new(bar_index, h, "P" + tag + "H", style = label.style_label_left, color = color(na), textcolor = c0, size = size.tiny))
-            lB.unshift(label.new(bar_index, l, "P" + tag + "L", style = label.style_label_left, color = color(na), textcolor = c0, size = size.tiny))
+            hL.unshift(line.new(bar_index, h, bar_index, h, color = col, style = lnStyle(perSty), width = lnW))
+            lL.unshift(line.new(bar_index, l, bar_index, l, color = col, style = lnStyle(perSty), width = lnW))
+            hB.unshift(label.new(bar_index, h, "P" + tag + "H", style = label.style_label_left, color = color(na), textcolor = c0, size = sSub))
+            lB.unshift(label.new(bar_index, l, "P" + tag + "L", style = label.style_label_left, color = color(na), textcolor = c0, size = sSub))
             if mid
                 float m = (h + l) / 2
-                mL.unshift(line.new(bar_index, m, bar_index, m, color = col, style = line.style_dotted))
-                mB.unshift(label.new(bar_index, m, "P" + tag + "M", style = label.style_label_left, color = color(na), textcolor = c0, size = size.tiny))
+                mL.unshift(line.new(bar_index, m, bar_index, m, color = col, style = lnStyle(perSty), width = lnW))
+                mB.unshift(label.new(bar_index, m, "P" + tag + "M", style = label.style_label_left, color = color(na), textcolor = c0, size = sSub))
             if hL.size() > kzLimit
                 hL.pop().delete()
                 lL.pop().delete()
@@ -334,18 +341,18 @@ mark(string sess, color col, string txt, color vCol) =>
         if first
             oLn.delete()
             oLb.delete()
-            oLn := line.new(bar_index, open, bar_index, open, color = col, style = line.style_dashed)
-            oLb := label.new(bar_index, open, txt, style = label.style_label_left, color = color(na), textcolor = cisdCol, size = size.small)
+            oLn := line.new(bar_index, open, bar_index, open, color = col, style = line.style_dashed, width = lnW)
+            oLb := label.new(bar_index, open, txt, style = label.style_label_left, color = color(na), textcolor = ink, size = sMain)
         if not t and not na(oLn)
             oLn.set_x2(bar_index)
             oLb.set_x(bar_index)
     if showStamp and tfOk and first
         vLn.delete()
-        vLn := line.new(bar_index, high * 1.0001, bar_index, low, extend = extend.both, color = vCol, style = line.style_dotted)
+        vLn := line.new(bar_index, high * 1.0001, bar_index, low, extend = extend.both, color = vCol, style = line.style_dotted, width = lnW)
 
-mark("0930-0931", color.blue, "NY Open", color.green)
-mark("1200-1201", color.orange, "Midday", color.orange)
-mark("1600-1601", #ff0000, "Close", color.red)
+mark("0930-0931", opCol1, "NY Open", stCol1)
+mark("1200-1201", opCol2, "Midday", stCol2)
+mark("1600-1601", opCol3, "Close", stCol3)
 
 // ───────────── Sweeps: check this bar against every level known at its open
 bool   buyTaken  = false
@@ -398,9 +405,9 @@ addCL(array<CL> arr, int x1, float price) =>
         line  ln = na
         label lb = na
         if showCISD and not na(x1) and bar_index - x1 < 4900
-            ln := line.new(x1, price, bar_index + cisdExt, price, color = cisdCol, width = 1)
+            ln := line.new(x1, price, bar_index + cisdExt, price, color = cisdCol, width = lnW, style = lnStyle(cisdSty))
             if cisdLbl
-                lb := label.new(bar_index + cisdExt, price, "CISD", color = color(na), textcolor = cisdCol, style = label.style_label_left, size = size.small, text_formatting = text.format_italic)
+                lb := label.new(bar_index + cisdExt, price, "CISD", color = color(na), textcolor = cisdCol, style = label.style_label_left, size = sMain, text_formatting = text.format_italic)
         arr.push(CL.new(price, x1, false, ln, lb))
     dup
 
@@ -549,7 +556,7 @@ gapsFor(bool on, string tfIn, string name) =>
             box bx = na
             if showFVG
                 color bg = bU ? fvgBull : fvgBear
-                bx := box.new(t1, top, time + boxLen * tfMs, bot, xloc = xloc.bar_time, bgcolor = bg, border_color = color(na), text = fvgLbl ? name : "", text_size = size.small, text_halign = text.align_right, text_color = color.new(bg, 0))
+                bx := box.new(t1, top, time + boxLen * tfMs, bot, xloc = xloc.bar_time, bgcolor = bg, border_color = color(na), text = fvgLbl ? name : "", text_size = sMain, text_halign = text.align_right, text_color = color.new(bg, 0))
             gaps.push(Gap.new(top, bot, bU, name, bx))
             if gaps.size() > 450
                 gaps.shift().bx.delete()
@@ -596,7 +603,7 @@ if barstate.isconfirmed
             if time - tm > minDistMs
                 if not eqhSet.contains(high)
                     eqhSet.put(high, true)
-                    addLiq(high, true, "EQH", line.new(lh.b, high, bar_index, high, color = showEQ ? eqHiCol : na, width = 1, extend = extend.right))
+                    addLiq(high, true, "EQH", line.new(lh.b, high, bar_index, high, color = showEQ ? eqHiCol : na, width = lnW, style = lnStyle(eqSty), extend = extend.right))
             else
                 otH := tm
     hiStk.push(Pt.new(high, time, otH, bar_index))
@@ -608,7 +615,7 @@ if barstate.isconfirmed
             if time - tm > minDistMs
                 if not eqlSet.contains(low)
                     eqlSet.put(low, true)
-                    addLiq(low, false, "EQL", line.new(ll.b, low, bar_index, low, color = showEQ ? eqLoCol : na, width = 1, extend = extend.right))
+                    addLiq(low, false, "EQL", line.new(ll.b, low, bar_index, low, color = showEQ ? eqLoCol : na, width = lnW, style = lnStyle(eqSty), extend = extend.right))
             else
                 otL := ll.ot    // as in the original (highs use tm); only matters with a minimum distance above 0
     loStk.push(Pt.new(low, time, otL, bar_index))
@@ -627,6 +634,9 @@ string smtEx   = smtPr == "" ? syminfo.prefix : smtPr == "ES" or smtPr == "NQ" o
 string smtSym  = smtAuto and smtPr != "" ? smtEx + ":" + str.replace(syminfo.ticker, syminfo.root, smtPr) : smtFix
 int    smtLen  = input.int(3, "Swing strength (bars each side)", minval = 1, group = GM)
 int    smtKeep = input.int(6, "Keep last", minval = 1, group = GM)
+color  smtCol  = input.color(#363A45, "Color / line style", inline = "SM", group = GM)
+string smtSty  = input.string("Dashed", "", options = ["Solid", "Dashed", "Dotted"], inline = "SM", group = GM)
+bool   smtLbl  = input.bool(true, "Show labels", group = GM)
 [oH, oL] = request.security(smtSym, timeframe.period, [high, low], lookahead = barmerge.lookahead_off)
 string smtName = array.get(str.split(smtSym, ":"), array.size(str.split(smtSym, ":")) - 1)
 float smtPh = ta.pivothigh(high, smtLen, smtLen)
@@ -640,8 +650,8 @@ var int   spLB = na
 var array<line>  smtLines = array.new<line>()
 var array<label> smtLbls  = array.new<label>()
 smtDraw(int b1, float p1, int b2, float p2, bool bear) =>
-    smtLines.push(line.new(b1, p1, b2, p2, color = cisdCol, width = 1, style = line.style_dashed))
-    smtLbls.push(label.new(b2, p2, bear ? "SMT short" : "SMT long", style = bear ? label.style_label_down : label.style_label_up, color = color(na), textcolor = cisdCol, size = size.small, text_formatting = text.format_italic))
+    smtLines.push(line.new(b1, p1, b2, p2, color = smtCol, width = lnW, style = lnStyle(smtSty)))
+    smtLbls.push(label.new(b2, p2, smtLbl ? (bear ? "SMT short" : "SMT long") : "", style = bear ? label.style_label_down : label.style_label_up, color = color(na), textcolor = smtCol, size = sMain, text_formatting = text.format_italic))
     if smtLines.size() > smtKeep
         smtLines.shift().delete()
         smtLbls.shift().delete()
@@ -673,6 +683,7 @@ int   rngLen  = input.int(10, "Bars", minval = 5, group = GR)
 float rngMult = input.float(0.8, "Max height (x average band)", minval = 0.1, step = 0.05, tooltip = "1.0 = as high as an average band of the same length over the last 100 bars", group = GR)
 float rngEr   = input.float(0.2, "Max drift (efficiency ratio)", minval = 0.0, maxval = 1.0, step = 0.05, tooltip = "Net move over the bars divided by the sum of all close-to-close moves. 0 = back where it started, 1 = straight line", group = GR)
 int   rngKeep = input.int(5, "Keep last", minval = 1, group = GR)
+color rngCol  = input.color(color.new(color.white, 65), "Color", tooltip = "Fill; the border uses the same color, less transparent", group = GR)
 float rngHi = ta.highest(high, rngLen)
 float rngLo = ta.lowest(low, rngLen)
 float rngAvg = ta.sma(rngHi - rngLo, 100)
@@ -691,7 +702,7 @@ else
     rngLive := false
     if inRng
         rngLive := true
-        rngBox := box.new(bar_index - rngLen + 1, rngHi, bar_index, rngLo, border_color = color.new(color.white, 20), bgcolor = color.new(color.white, 65))
+        rngBox := box.new(bar_index - rngLen + 1, rngHi, bar_index, rngLo, border_color = color.new(rngCol, math.max(0, color.t(rngCol) - 45)), border_width = lnW, bgcolor = rngCol)
         rngBoxes.push(rngBox)
         if rngBoxes.size() > rngKeep
             rngBoxes.shift().delete()
@@ -717,6 +728,8 @@ bool   eq4On = input.bool(true, "", inline = "E4", group = GEH)
 string eq4Tf = input.timeframe("D", "Timeframe 4", inline = "E4", group = GEH)
 int    eqhKeep = input.int(4, "Keep last (each side, per timeframe)", minval = 1, group = GEH)
 float  eqhTol  = input.float(0.1, "Tolerance x ATR", minval = 0, step = 0.05, group = GEH)
+string eqhSty  = input.string("Dashed", "Line style", options = ["Solid", "Dashed", "Dotted"], group = GEH)
+bool   eqhLbl  = input.bool(true, "Show labels", group = GEH)
 
 // Two swing highs (lows), 2 bars each side, within tolerance x ATR(14) and not traded through in between.
 // Exact tick equality almost never happens on M30 and up, hence the tolerance (same rule as the checklist).
@@ -762,14 +775,14 @@ eqHtf(bool on, string tf) =>
     bool   show = on and timeframe.in_seconds() < timeframe.in_seconds(tf)
     string tag  = tfTag(tf)
     if show and not na(xH)
-        hl.push(line.new(xHt, xH, time, xH, xloc = xloc.bar_time, extend = extend.right, color = eqHiCol, style = line.style_dashed))
-        hb.push(label.new(time, xH, tag + "EQH", xloc = xloc.bar_time, style = label.style_label_lower_left, color = color(na), textcolor = cisdCol, size = size.tiny))
+        hl.push(line.new(xHt, xH, time, xH, xloc = xloc.bar_time, extend = extend.right, color = eqHiCol, style = lnStyle(eqhSty), width = lnW))
+        hb.push(label.new(time, xH, eqhLbl ? tag + "EQH" : "", xloc = xloc.bar_time, style = label.style_label_lower_left, color = color(na), textcolor = ink, size = sSub))
         if hl.size() > eqhKeep
             hl.shift().delete()
             hb.shift().delete()
     if show and not na(xL)
-        ll.push(line.new(xLt, xL, time, xL, xloc = xloc.bar_time, extend = extend.right, color = eqLoCol, style = line.style_dashed))
-        lb.push(label.new(time, xL, tag + "EQL", xloc = xloc.bar_time, style = label.style_label_upper_left, color = color(na), textcolor = cisdCol, size = size.tiny))
+        ll.push(line.new(xLt, xL, time, xL, xloc = xloc.bar_time, extend = extend.right, color = eqLoCol, style = lnStyle(eqhSty), width = lnW))
+        lb.push(label.new(time, xL, eqhLbl ? tag + "EQL" : "", xloc = xloc.bar_time, style = label.style_label_upper_left, color = color(na), textcolor = ink, size = sSub))
         if ll.size() > eqhKeep
             ll.shift().delete()
             lb.shift().delete()
@@ -817,6 +830,9 @@ string ch4Tf = input.timeframe("D", "Timeframe 4", inline = "C4", group = GCH)
 int    chLen   = input.int(10, "Run must make an N-bar extreme", minval = 2, group = GCH)
 int    chKeep  = input.int(3, "Keep last (each side, per timeframe)", minval = 1, group = GCH)
 bool   chAlert = input.bool(true, "Alert confirmed HTF CISD", tooltip = "alert() text \"15m CISD bullish at 26439.75\"", group = GCH)
+color  chCol   = input.color(#363A45, "Color", group = GCH)
+string chSty   = input.string("Dotted", "Waiting level style", options = ["Solid", "Dashed", "Dotted"], group = GCH)
+bool   chLbl   = input.bool(true, "Show labels", group = GCH)
 
 cisdHtf(int len) =>
     var float bLvl = na
@@ -871,8 +887,8 @@ pend(line ln, label lb, float y, int t, string txt, bool up, bool show) =>
         l := na
         b := na
     else if na(l)
-        l := line.new(t, y, time, y, xloc = xloc.bar_time, extend = extend.right, color = cisdCol, style = line.style_dotted)
-        b := label.new(time, y, txt, xloc = xloc.bar_time, style = up ? label.style_label_lower_left : label.style_label_upper_left, color = color(na), textcolor = cisdCol, size = size.tiny)
+        l := line.new(t, y, time, y, xloc = xloc.bar_time, extend = extend.right, color = chCol, style = lnStyle(chSty), width = lnW)
+        b := label.new(time, y, chLbl ? txt : "", xloc = xloc.bar_time, style = up ? label.style_label_lower_left : label.style_label_upper_left, color = color(na), textcolor = chCol, size = sSub)
     else
         l.set_xy1(t, y)
         l.set_xy2(time, y)
@@ -899,13 +915,13 @@ chHtf(bool on, string tf) =>
     spl := nSpl
     // confirmed shift: frozen line from the run's open to the close through it
     if show and not na(cBft) and cBft != nz(cBft[1])
-        doneU.push(line.new(cBft, cBf, time, cBf, xloc = xloc.bar_time, color = cisdCol, width = 2))
-        doneUL.push(label.new(time, cBf, tag + " ▲", xloc = xloc.bar_time, style = label.style_label_left, color = color(na), textcolor = cisdCol, size = size.small))
+        doneU.push(line.new(cBft, cBf, time, cBf, xloc = xloc.bar_time, color = chCol, width = lnW + 1))
+        doneUL.push(label.new(time, cBf, chLbl ? tag + " ▲" : "", xloc = xloc.bar_time, style = label.style_label_left, color = color(na), textcolor = chCol, size = sMain))
         if chAlert
             alert(tag + " bullish at " + str.tostring(cBf), alert.freq_once_per_bar)
     if show and not na(cSft) and cSft != nz(cSft[1])
-        doneD.push(line.new(cSft, cSf, time, cSf, xloc = xloc.bar_time, color = cisdCol, width = 2))
-        doneDL.push(label.new(time, cSf, tag + " ▼", xloc = xloc.bar_time, style = label.style_label_left, color = color(na), textcolor = cisdCol, size = size.small))
+        doneD.push(line.new(cSft, cSf, time, cSf, xloc = xloc.bar_time, color = chCol, width = lnW + 1))
+        doneDL.push(label.new(time, cSf, chLbl ? tag + " ▼" : "", xloc = xloc.bar_time, style = label.style_label_left, color = color(na), textcolor = chCol, size = sMain))
         if chAlert
             alert(tag + " bearish at " + str.tostring(cSf), alert.freq_once_per_bar)
     while doneU.size() > chKeep
@@ -937,6 +953,7 @@ string ob4Tf = input.timeframe("15", "Timeframe 4", inline = "O4", group = GOB)
 int    obKeep = input.int(3, "Keep last (each side, per timeframe)", minval = 1, group = GOB)
 color  obBull = input.color(color.new(#2962FF, 85), "Bullish", inline = "OC", group = GOB)
 color  obBear = input.color(color.new(#FF9800, 85), "Bearish", inline = "OC", group = GOB)
+bool   obLbl  = input.bool(true, "Show labels", group = GOB)
 
 obHtf() =>
     float bTop = na
@@ -962,11 +979,11 @@ obDraw(bool on, string tf) =>
     var array<box> up = array.new<box>()
     var array<box> dn = array.new<box>()
     if show and not na(oBt)
-        up.push(box.new(oBtm, oBt, time, oBb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBull, border_color = color(na), text = tag + "+", text_size = size.tiny, text_halign = text.align_right, text_color = color.new(obBull, 0)))
+        up.push(box.new(oBtm, oBt, time, oBb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBull, border_color = color(na), text = obLbl ? tag + "+" : "", text_size = sSub, text_halign = text.align_right, text_color = color.new(obBull, 0)))
         if up.size() > obKeep
             up.shift().delete()
     if show and not na(oSt)
-        dn.push(box.new(oStm, oSt, time, oSb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBear, border_color = color(na), text = tag + "-", text_size = size.tiny, text_halign = text.align_right, text_color = color.new(obBear, 0)))
+        dn.push(box.new(oStm, oSt, time, oSb, xloc = xloc.bar_time, extend = extend.right, bgcolor = obBear, border_color = color(na), text = obLbl ? tag + "-" : "", text_size = sSub, text_halign = text.align_right, text_color = color.new(obBear, 0)))
         if dn.size() > obKeep
             dn.shift().delete()
     // invalid = a chart candle closes through the far side
@@ -985,7 +1002,8 @@ obDraw(obHOn and ob3On, ob3Tf)
 obDraw(obHOn and ob4On, ob4Tf)
 
 // ───────────── Signature
-bool showSig = input.bool(true, "Show signature", group = "11 · Signature")
+bool   showSig = input.bool(true, "Show signature", inline = "SG", group = "11 · Signature")
+string sigPos  = input.string("Bottom center", "", options = ["Bottom center", "Bottom right", "Bottom left", "Top center", "Top right", "Top left"], inline = "SG", group = "11 · Signature")
 if showSig and barstate.islast
-    var table sg = table.new(position.bottom_center, 1, 1)
+    var table sg = table.new(sigPos == "Bottom right" ? position.bottom_right : sigPos == "Bottom left" ? position.bottom_left : sigPos == "Top center" ? position.top_center : sigPos == "Top right" ? position.top_right : sigPos == "Top left" ? position.top_left : position.bottom_center, 1, 1)
     sg.cell(0, 0, "SDF. · Sense. Decide. Function.", text_color = color.new(#9d174d, 25), text_size = size.small, text_formatting = text.format_bold)

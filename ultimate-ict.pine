@@ -27,7 +27,7 @@ color  aCol = input.color(color.new(#2962FF, 60), "", inline = "A", group = GK)
 string aTxt = input.string("Asia", "", inline = "A", group = GK)
 string aSes = input.session("2000-0000", "", inline = "A", group = GK)
 bool   lOn  = input.bool(true, "", inline = "L", group = GK)
-color  lCol = input.color(color.new(#F23645, 60), "", inline = "L", group = GK)
+color  lCol = input.color(color.new(#FFD600, 60), "", inline = "L", group = GK)
 string lTxt = input.string("London", "", inline = "L", group = GK)
 string lSes = input.session("0200-0500", "", inline = "L", group = GK)
 bool   mOn  = input.bool(true, "", inline = "M", group = GK)
@@ -94,6 +94,7 @@ int    fvgBack = input.int(300, "Max bars back to find FVGs", minval = 10, toolt
 int    boxLen  = input.int(20, "Length of boxes (bars)", minval = 1, group = GF)
 bool   fvgLbl  = input.bool(true, "Show labels", group = GF)
 bool   showIfvg = input.bool(true, "Keep closed-through FVGs as inverse FVGs (iFVG)", tooltip = "A gap closed through by a candle of its own timeframe flips color, is labelled \"1h iFVG\" and stays until a candle closes back through its far side", group = GF)
+string ifvgMin  = input.timeframe("60", "iFVG only from timeframe", tooltip = "Lower-timeframe gaps are deleted when closed through, as before. Default 60: only 1h, 4h and D gaps turn into iFVGs", group = GF)
 color  fvgBull = input.color(color.new(#00E676, 90), "Bullish", inline = "FC", group = GF)
 color  fvgBear = input.color(color.new(#F23645, 90), "Bearish", inline = "FC", group = GF)
 
@@ -570,7 +571,7 @@ gapsFor(bool on, string tfIn, string name) =>
                     if not g.inv and (g.bull ? c1 < g.bot : c1 > g.top)
                         // a candle of the gap's own timeframe closed through it: it turns into an inverse FVG
                         // (a bullish gap closed below now acts as resistance, a bearish one closed above as support)
-                        if showIfvg
+                        if showIfvg and timeframe.in_seconds(tf) >= timeframe.in_seconds(ifvgMin)
                             g.inv := true
                             color ic = g.bull ? fvgBear : fvgBull
                             g.bx.set_bgcolor(ic)
@@ -811,11 +812,12 @@ if smtOn and not na(smtPl)
     spLB := bar_index - smtLen
 
 // ───────────── Consolidation (display only): the last N bars stay inside a band of at most X ATR.
-// Overlapping windows merge into one white box, so a long range is one box, not many.
+// The box then holds while closes stay inside it and ends on the first close outside; a long range is one box.
+// 10 bars / 1.0 ATR (was 20 / 1.5) finds every old box 5-10 bars earlier on NQ 1m and 5m (08.12.2026).
 string GR = "Consolidation"
 bool  rngOn   = input.bool(true, "Show consolidation", group = GR)
-int   rngLen  = input.int(20, "Bars", minval = 5, group = GR)
-float rngMult = input.float(1.5, "Max height (ATR)", minval = 0.1, step = 0.1, group = GR)
+int   rngLen  = input.int(10, "Bars", minval = 5, group = GR)
+float rngMult = input.float(1.0, "Max height (ATR)", minval = 0.1, step = 0.1, group = GR)
 int   rngKeep = input.int(5, "Keep last", minval = 1, group = GR)
 float rngHi = ta.highest(high, rngLen)
 float rngLo = ta.lowest(low, rngLen)
@@ -823,12 +825,16 @@ float rngAtr = ta.atr(100)
 bool  inRng = rngOn and tfOk and rngHi - rngLo <= rngMult * rngAtr
 var box rngBox = na
 var array<box> rngBoxes = array.new<box>()
-if inRng
-    if inRng[1] and not na(rngBox)
-        rngBox.set_right(bar_index)
+var bool rngLive = false
+if rngLive and (inRng or (close <= rngBox.get_top() and close >= rngBox.get_bottom()))
+    rngBox.set_right(bar_index)
+    if inRng
         rngBox.set_top(math.max(rngBox.get_top(), rngHi))
         rngBox.set_bottom(math.min(rngBox.get_bottom(), rngLo))
-    else
+else
+    rngLive := false
+    if inRng
+        rngLive := true
         rngBox := box.new(bar_index - rngLen + 1, rngHi, bar_index, rngLo, border_color = color.new(color.white, 20), bgcolor = color.new(color.white, 65))
         rngBoxes.push(rngBox)
         if rngBoxes.size() > rngKeep

@@ -22,9 +22,9 @@ Every part can be switched on and off on its own, like the originals.
 | CISD levels | MSL- CISD | *CISD → Show levels* |
 | CISD from higher timeframes (M15, H1, H4, D by default) | new | *CISD (HTF)* |
 | Order blocks from higher timeframes (H1, H4, D by default; M15 available) | new | *Order blocks (HTF)* |
-| FVG / iFVG on up to five timeframes | FVG/iFVG (Nephew_Sam_), rebuilt | *Show FVG*, one switch per timeframe; *Keep closed-through FVGs as inverse FVGs* |
+| FVG / iFVG on up to five timeframes | FVG/iFVG (Nephew_Sam_), rebuilt | *Show FVG*, one switch per timeframe; *Keep closed-through FVGs as inverse FVGs*, *iFVG only from timeframe* (default 1h) |
 | SMT divergence against a second index (ES by default), labelled **SMT long / SMT short** | new | *Show SMT* |
-| Consolidation ranges as white boxes | new | *Show consolidation* |
+| Consolidation ranges as white boxes (10 bars within 1.0 ATR; the box holds until a close outside it) | new | *Show consolidation* |
 | News lock around USD events | new | *Block entries around news* |
 | Signal engine with JSON alerts | new | *Signals* |
 | In-sample stats table (off by default) | new | *Stats table* |
@@ -89,6 +89,9 @@ News list format, one event per line:
 
 ## Changes
 
+- **v1, update 3 (08.12.2026, TradingView version 4.0)** — Ultimate: consolidation is found 5 to 10 bars earlier
+  (10 bars / 1.0 ATR instead of 20 / 1.5; the box holds while closes stay inside it); iFVGs only from 1h up by default;
+  London killzone is yellow so it no longer reads as a bearish FVG.
 - **v1, update 2 (07.12.2026, TradingView version 3.0)** — Ultimate: equal highs/lows, CISD and order blocks on up to
   four higher timeframes at once (defaults M30/H1/H4/D, M15/H1/H4/D, H1/H4/D); confirmed CISDs keep the last 3 per
   side; FVGs closed through on their own timeframe stay as inverse FVGs (iFVG) until closed back through.

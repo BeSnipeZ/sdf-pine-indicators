@@ -21,21 +21,15 @@ Every part can be switched on and off on its own, like the originals.
 | Equal highs / lows from higher timeframes (M30, H1, H4, D by default), e.g. on a 1-minute chart | new | *Equal highs & lows (HTF)* |
 | CISD levels | MSL- CISD | *CISD → Show levels* |
 | CISD from higher timeframes (M15, H1, H4, D by default) | new | *CISD (HTF)* |
-| Order blocks from higher timeframes (H1, H4, D, M15; all off by default) | new | *Order blocks (HTF)* |
+| Order blocks from higher timeframes (H1, H4, D pre-selected, M15 available) | new | *Show HTF order blocks* (off by default) |
 | FVG / iFVG on up to five timeframes | FVG/iFVG (Nephew_Sam_), rebuilt | *Show FVG*, one switch per timeframe; *Show iFVG* (off by default), *iFVG only from timeframe* (default 1h) |
 | SMT divergence against the partner index in the same contract month (NQZ2026 with ESZ2026, MNQ with MES), labelled **SMT long / SMT short** | new | *Show SMT*, *Same contract month as the chart* |
 | Consolidation ranges as white boxes (10 bars within 0.8 x the average 10-bar band and going nowhere; the box holds until a close outside it) | new | *Show consolidation* |
-| News lock around USD events | new | *Block entries around news* |
-| Signal engine with JSON alerts; label shows entry, stop and target | new | *Signals* (off by default) |
-| In-sample stats table (off by default) | new | *Stats table* |
 
-**Signal rule.** A liquidity level is swept (session high/low, PDH/PDL, PWH/PWL, PMH/PML, EQH/EQL),
-then a CISD in the opposite direction closes inside a trading killzone and outside the news lock.
-Stop goes beyond the sweep extreme; the target is the nearest untaken liquidity that pays at least
-the minimum R, otherwise a fixed R. Each signal fires a JSON alert
-(`{"ultimate":"long", "entry":…, "stop":…, "target":…}`) for automation.
+**Display only.** Ultimate draws levels and zones; it gives no entry signals. The settings are numbered 1 to 11
+in the order the parts appear, and every group starts with its own on/off switch.
 
-**Higher-timeframe levels** (each on up to four timeframes, one switch each) are display only, they do not change the signal:
+**Higher-timeframe levels** (each on up to four timeframes, one switch each) have a master switch per group plus one switch per timeframe:
 
 | Level | Rule | Removed when |
 |---|---|---|
@@ -45,7 +39,7 @@ the minimum R, otherwise a fixed R. Each signal fires a JSON alert
 | iFVG | an FVG that a candle of its own timeframe closed through; it flips colour, gets a dashed border and is labelled e.g. `1h iFVG` (a bullish gap closed below acts as resistance) | a candle of its timeframe closes back through the far side |
 
 Alerts (create one alert on *Any alert() function call*): confirmed HTF CISD (`15m CISD bullish at …`), swept HTF
-EQH/EQL (`Swept 30m EQH …`), broken session pivots, SMT, and the JSON signal.
+EQH/EQL (`Swept 30m EQH …`), broken session pivots and SMT.
 
 **No repainting.** Decisions use confirmed bars only; higher timeframes are requested with `[1]` and
 `lookahead_on`.
@@ -73,7 +67,7 @@ An entry checklist as a table in the corner of the chart:
 
   Every level is also in the data window, so each check can be verified on the chart.
 - **Score** — 9 points, shown as a bar, with the direction (▲ LONG / ▼ SHORT).
-- **SMT** — against a second index, says long or short and whether it matches the sweep.
+- **SMT** — against the partner index in the chart's own contract month (ESZ2026 with NQZ2026), says long or short and whether it matches the sweep.
 - **News** — USD events (Berlin time, same format as ForexFactory), a red lock window before and after
   high and medium impact events, holidays in grey.
 
@@ -89,6 +83,9 @@ News list format, one event per line:
 
 ## Changes
 
+- **v1, update 8 (08.12.2026, Ultimate 9.0, Checklist 3.0)** — Ultimate is display only: signals, news lock, stats
+  table and JSON alerts removed; settings numbered 1 to 11, every group starts with an on/off switch (new master switches
+  for HTF equal highs/lows, HTF CISD and HTF order blocks). Checklist: SMT compares with the same contract month as the chart.
 - **v1, update 7 (08.12.2026, TradingView version 8.0)** — Ultimate: higher-timeframe EQH/EQL and waiting CISD labels ride at
   the last bar, so they stay in view.
 - **v1, update 6 (08.12.2026, TradingView version 7.0)** — Ultimate: order block labels sit at the right edge so they stay visible.

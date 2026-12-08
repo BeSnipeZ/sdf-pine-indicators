@@ -42,7 +42,12 @@ newsPre  = input.int(15, "Lock before news (min)", group = g5)
 newsPost = input.int(5, "Lock after news (min)", group = g5)
 newsMax  = input.int(4, "Events shown (plus simultaneous)", minval = 1, maxval = 6, group = g5)
 g4 = "SMT"
-smtSym  = input.symbol("CME_MINI:ES1!", "SMT against", group = g4)
+smtAuto = input.bool(true, "SMT: same contract month as the chart", tooltip = "NQ <-> ES, MNQ <-> MES, YM -> ES, RTY -> ES with the chart's own expiry: NQZ2026 compares with ESZ2026, NQ1! with ES1!. Other symbols use the field below", group = g4)
+smtFix  = input.symbol("CME_MINI:ES1!", "SMT against (when not automatic)", group = g4)
+smtPartner(string r) =>
+    r == "NQ" ? "ES" : r == "ES" ? "NQ" : r == "MNQ" ? "MES" : r == "MES" ? "MNQ" : r == "YM" or r == "RTY" ? "ES" : r == "MYM" or r == "M2K" ? "MES" : ""
+smtPr   = smtPartner(syminfo.root)
+smtSym  = smtAuto and smtPr != "" ? "CME_MINI:" + str.replace(syminfo.ticker, syminfo.root, smtPr) : smtFix
 smtLen  = input.int(20, "SMT: swing lookback (bars)", group = g4)
 smtNew  = input.int(5, "SMT: new extreme within last x bars", group = g4)
 g6 = "Style"
@@ -292,7 +297,7 @@ sessHL(sess) =>
 aSess = dir == 1 ? ((not aIn and not aHt and aH > close) or (not lIn and not lHt and lH > close)) : dir == -1 ? ((not aIn and not aLt and aL < close) or (not lIn and not lLt and lL < close)) : false
 
 // SMT: one of the two markets makes a new high/low, the other does not
-[oH, oL, oRoot] = request.security(smtSym, timeframe.period, [high, low, syminfo.root], lookahead = barmerge.lookahead_off)
+[oH, oL, oRoot, oTk] = request.security(smtSym, timeframe.period, [high, low, syminfo.root, syminfo.ticker], lookahead = barmerge.lookahead_off)
 hhMe  = ta.highest(high, smtNew) > ta.highest(high, smtLen)[smtNew]
 hhOt  = ta.highest(oH, smtNew) > ta.highest(oH, smtLen)[smtNew]
 llMe  = ta.lowest(low, smtNew) < ta.lowest(low, smtLen)[smtNew]
@@ -425,7 +430,7 @@ if barstate.islast
     row(16, "HTF FVG · M15+", q6, useAuto)
     // SMT: green = matches the sweep direction, orange = against it, grey = none
     smtCol = not smtOn ? cDim : smtDir == dir ? cOk : cWarn
-    hdr(17, "▍SMT · " + syminfo.root + " vs " + oRoot, cAcc)
+    hdr(17, "▍SMT · " + syminfo.ticker + " vs " + oTk, cAcc)
     wide(18, smtOn ? smtTxt + (dir == 0 ? "" : smtDir == dir ? " · matches" : " · against sweep") : "no SMT", smtOn ? color.new(smtCol, math.max(glass, 25)) : cRow, smtOn ? color.white : cDim, false)
     // News: red = lock window, grey = holiday (whole day, no lock)
     hdr(19, "▍NEWS · USD · Berlin", cAcc)

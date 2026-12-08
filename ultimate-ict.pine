@@ -93,14 +93,14 @@ bool   showFVG = input.bool(true, "Show FVG", group = GF)
 int    fvgBack = input.int(300, "Max bars back to find FVGs", minval = 10, tooltip = "Counted in bars of each FVG's own timeframe", group = GF)
 int    boxLen  = input.int(20, "Length of boxes (bars)", minval = 1, group = GF)
 bool   fvgLbl  = input.bool(true, "Show labels", group = GF)
-bool   showIfvg = input.bool(true, "Keep closed-through FVGs as inverse FVGs (iFVG)", tooltip = "A gap closed through by a candle of its own timeframe flips color, is labelled \"1h iFVG\" and stays until a candle closes back through its far side", group = GF)
+bool   showIfvg = input.bool(true, "Show iFVG (closed-through FVGs stay as inverse FVGs)", tooltip = "A gap closed through by a candle of its own timeframe flips color, is labelled \"1h iFVG\" and stays until a candle closes back through its far side", group = GF)
 string ifvgMin  = input.timeframe("60", "iFVG only from timeframe", tooltip = "Lower-timeframe gaps are deleted when closed through, as before. Default 60: only 1h, 4h and D gaps turn into iFVGs", group = GF)
 color  fvgBull = input.color(color.new(#00E676, 90), "Bullish", inline = "FC", group = GF)
 color  fvgBear = input.color(color.new(#F23645, 90), "Bearish", inline = "FC", group = GF)
 
 // ───────────── Signals (JSON alerts for automation)
 string GS = "Signals"
-bool   sigOn    = input.bool(true, "Signals", group = GS)
+bool   sigOn    = input.bool(false, "Signals", tooltip = "LONG/SHORT labels, trade lines, stats and the long/short alerts. Off by default", group = GS)
 bool   winL     = input.bool(true, "Trade London killzone", group = GS)
 bool   winAM    = input.bool(true, "Trade NY AM killzone", group = GS)
 bool   winPM    = input.bool(true, "Trade NY PM killzone", group = GS)
@@ -717,7 +717,7 @@ if sigOn and barstate.isconfirmed and tDir == 0 and inWin and not flatNow and no
             eLn := line.new(bar_index, close, bar_index, close, color = cisdCol, width = 1)
             sLn := line.new(bar_index, stop, bar_index, stop, color = cNo, width = 1)
             tLn := line.new(bar_index, tgt, bar_index, tgt, color = cOk, width = 1)
-            label.new(bar_index, dir == 1 ? low : high, (dir == 1 ? "▲ LONG" : "▼ SHORT") + "\n" + swTxt, style = dir == 1 ? label.style_label_up : label.style_label_down, color = dir == 1 ? cOkT : cNoT, textcolor = color.white, size = size.small)
+            label.new(bar_index, dir == 1 ? low : high, (dir == 1 ? "▲ LONG " : "▼ SHORT ") + str.tostring(close, format.mintick) + "\nSL " + str.tostring(stop, format.mintick) + " · TP " + str.tostring(tgt, format.mintick) + "\n" + swTxt, style = dir == 1 ? label.style_label_up : label.style_label_down, color = dir == 1 ? cOkT : cNoT, textcolor = color.white, size = size.small)
             alert('{"ultimate":"' + (dir == 1 ? "long" : "short") + '","symbol":"' + syminfo.tickerid + '","time":' + str.tostring(time_close) + ',"entry":' + str.tostring(close) + ',"stop":' + str.tostring(stop) + ',"target":' + str.tostring(tgt) + ',"swept":"' + swTxt + '"}', alert.freq_once_per_bar_close)
 
 // ───────────── Equal highs/lows, ported from OutofOptions. Known only at this close, so they join the pool after
@@ -811,18 +811,23 @@ if smtOn and not na(smtPl)
     spOL := o
     spLB := bar_index - smtLen
 
-// ───────────── Consolidation (display only): the last N bars stay inside a band of at most X ATR.
-// The box then holds while closes stay inside it and ends on the first close outside; a long range is one box.
-// 10 bars / 1.0 ATR (was 20 / 1.5) finds every old box 5-10 bars earlier on NQ 1m and 5m (08.12.2026).
+// ───────────── Consolidation (display only): the last N bars stay inside a band no higher than X times the average
+// N-bar band of the last 100 bars, and price went nowhere in them (efficiency ratio: net move / path of closes).
+// Measured against its own timeframe, so a 1m range counts as well as a 1h one. The box then holds while closes stay
+// inside it and ends on the first close outside; a long range is one box.
+// 08.12.2026: the ATR rule (10 bars <= 1.0 ATR) never fired on 1m, where a 10-bar band is about 3 ATR.
 string GR = "Consolidation"
 bool  rngOn   = input.bool(true, "Show consolidation", group = GR)
 int   rngLen  = input.int(10, "Bars", minval = 5, group = GR)
-float rngMult = input.float(1.0, "Max height (ATR)", minval = 0.1, step = 0.1, group = GR)
+float rngMult = input.float(0.8, "Max height (x average band)", minval = 0.1, step = 0.05, tooltip = "1.0 = as high as an average band of the same length over the last 100 bars", group = GR)
+float rngEr   = input.float(0.2, "Max drift (efficiency ratio)", minval = 0.0, maxval = 1.0, step = 0.05, tooltip = "Net move over the bars divided by the sum of all close-to-close moves. 0 = back where it started, 1 = straight line", group = GR)
 int   rngKeep = input.int(5, "Keep last", minval = 1, group = GR)
 float rngHi = ta.highest(high, rngLen)
 float rngLo = ta.lowest(low, rngLen)
-float rngAtr = ta.atr(100)
-bool  inRng = rngOn and tfOk and rngHi - rngLo <= rngMult * rngAtr
+float rngAvg = ta.sma(rngHi - rngLo, 100)
+float rngPath = math.sum(math.abs(ta.change(close)), rngLen)
+float rngEff = rngPath > 0 ? math.abs(close - close[rngLen]) / rngPath : 0.0
+bool  inRng = rngOn and tfOk and rngHi - rngLo <= rngMult * rngAvg and rngEff <= rngEr
 var box rngBox = na
 var array<box> rngBoxes = array.new<box>()
 var bool rngLive = false

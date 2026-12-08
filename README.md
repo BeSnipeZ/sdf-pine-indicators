@@ -22,11 +22,11 @@ Every part can be switched on and off on its own, like the originals.
 | CISD levels | MSL- CISD | *CISD → Show levels* |
 | CISD from higher timeframes (M15, H1, H4, D by default) | new | *CISD (HTF)* |
 | Order blocks from higher timeframes (H1, H4, D by default; M15 available) | new | *Order blocks (HTF)* |
-| FVG / iFVG on up to five timeframes | FVG/iFVG (Nephew_Sam_), rebuilt | *Show FVG*, one switch per timeframe; *Keep closed-through FVGs as inverse FVGs*, *iFVG only from timeframe* (default 1h) |
+| FVG / iFVG on up to five timeframes | FVG/iFVG (Nephew_Sam_), rebuilt | *Show FVG*, one switch per timeframe; *Show iFVG*, *iFVG only from timeframe* (default 1h) |
 | SMT divergence against a second index (ES by default), labelled **SMT long / SMT short** | new | *Show SMT* |
-| Consolidation ranges as white boxes (10 bars within 1.0 ATR; the box holds until a close outside it) | new | *Show consolidation* |
+| Consolidation ranges as white boxes (10 bars within 0.8 x the average 10-bar band and going nowhere; the box holds until a close outside it) | new | *Show consolidation* |
 | News lock around USD events | new | *Block entries around news* |
-| Signal engine with JSON alerts | new | *Signals* |
+| Signal engine with JSON alerts; label shows entry, stop and target | new | *Signals* (off by default) |
 | In-sample stats table (off by default) | new | *Stats table* |
 
 **Signal rule.** A liquidity level is swept (session high/low, PDH/PDL, PWH/PWL, PMH/PML, EQH/EQL),
@@ -89,6 +89,9 @@ News list format, one event per line:
 
 ## Changes
 
+- **v1, update 4 (08.12.2026, TradingView version 5.0)** — Ultimate: consolidation is measured against its own timeframe
+  (10-bar band at most 0.8 x its 100-bar average, efficiency ratio at most 0.2), so small ranges on 1m show up; signals are
+  off by default and their label shows entry, stop and target; the iFVG switch is called *Show iFVG*.
 - **v1, update 3 (08.12.2026, TradingView version 4.0)** — Ultimate: consolidation is found 5 to 10 bars earlier
   (10 bars / 1.0 ATR instead of 20 / 1.5; the box holds while closes stay inside it); iFVGs only from 1h up by default;
   London killzone is yellow so it no longer reads as a bearish FVG.

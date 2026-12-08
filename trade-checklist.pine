@@ -2,7 +2,7 @@
 // This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
 // © BeSnipeZ · SDF. — Sense. Decide. Function.
 //
-// Trade Checklist v1 — an ICT entry checklist as a table: manual ticks plus automatic checks (sweep, displacement,
+// Trade Checklist v1.0 — an ICT entry checklist as a table: manual ticks plus automatic checks (sweep, displacement,
 // inverted leg FVG, FVG reaction, FVG size, bar count, targets), SMT against a second index and a USD news list
 // with a lock window. Display only; it places no orders.
 indicator("Trade Checklist [SDF] v1", "Checklist v1", overlay = true)
@@ -46,8 +46,6 @@ smtAuto = input.bool(true, "SMT: same contract month as the chart", tooltip = "N
 smtFix  = input.symbol("CME_MINI:ES1!", "SMT against (when not automatic)", group = g4)
 smtPartner(string r) =>
     r == "NQ" ? "ES" : r == "ES" ? "NQ" : r == "MNQ" ? "MES" : r == "MES" ? "MNQ" : r == "YM" or r == "RTY" ? "ES" : r == "MYM" or r == "M2K" ? "MES" : ""
-smtPr   = smtPartner(syminfo.root)
-smtSym  = smtAuto and smtPr != "" ? "CME_MINI:" + str.replace(syminfo.ticker, syminfo.root, smtPr) : smtFix
 smtLen  = input.int(20, "SMT: swing lookback (bars)", group = g4)
 smtNew  = input.int(5, "SMT: new extreme within last x bars", group = g4)
 g6 = "Style"
@@ -61,13 +59,20 @@ htf3    = input.timeframe("15", "HTF FVG 3", tooltip = "FVG targets count from M
 swTf    = input.timeframe("60", "HTF swing point timeframe", group = g7)
 swStr   = input.int(2, "HTF swing strength (bars each side)", minval = 1, group = g7)
 obTf    = input.timeframe("60", "HTF order block timeframe", group = g7)
+anaNq   = input.bool(true, "Check the Nasdaq contract on an ES chart", tooltip = "On ESZ2026 every auto check (sweep, displacement, FVGs, targets) reads NQZ2026 (MES -> MNQ), so the checklist can sit on the ES chart while the trade is on NQ. SMT then compares NQ with the ES chart. Off: checks read the chart itself", group = g3)
 
-atr = ta.atr(14)
+// Analysed contract: the chart, or its Nasdaq partner in the same contract month
+string anaRoot = anaNq and syminfo.root == "ES" ? "NQ" : anaNq and syminfo.root == "MES" ? "MNQ" : syminfo.root
+string anaSym  = anaRoot == syminfo.root ? syminfo.tickerid : "CME_MINI:" + str.replace(syminfo.ticker, syminfo.root, anaRoot)
+smtPr   = smtPartner(anaRoot)
+smtSym  = smtAuto and smtPr != "" ? "CME_MINI:" + str.replace(syminfo.ticker, syminfo.root, smtPr) : smtFix
+[o_, h_, l_, c_, atr, anaTk] = request.security(anaSym, timeframe.period, [open, high, low, close, ta.atr(14), syminfo.ticker], lookahead = barmerge.lookahead_off)
+
 // Sweep: wick beyond the swing extreme, close back inside
-pl = ta.lowest(low, swLen)[1]
-ph = ta.highest(high, swLen)[1]
-bullSw = low < pl and close > pl
-bearSw = high > ph and close < ph
+pl = ta.lowest(l_, swLen)[1]
+ph = ta.highest(h_, swLen)[1]
+bullSw = l_ < pl and c_ > pl
+bearSw = h_ > ph and c_ < ph
 var int swBar = na
 var int dir = 0
 if bullSw
@@ -89,25 +94,25 @@ if bullSw or bearSw
     fvgTop := na
     fvgBot := na
     fvgReact := false
-body = math.abs(close - open)
-if active and body >= dispK * atr and math.sign(close - open) == dir
+body = math.abs(c_ - o_)
+if active and body >= dispK * atr and math.sign(c_ - o_) == dir
     dispOk := true
 // FVG in sweep direction
-bullFvg = low > high[2]
-bearFvg = high < low[2]
+bullFvg = l_ > h_[2]
+bearFvg = h_ < l_[2]
 if active and dir == 1 and bullFvg
-    fvgTop := low
-    fvgBot := high[2]
+    fvgTop := l_
+    fvgBot := h_[2]
     fvgReact := false
 if active and dir == -1 and bearFvg
-    fvgTop := low[2]
-    fvgBot := high
+    fvgTop := l_[2]
+    fvgBot := h_
     fvgReact := false
 // Reaction: price taps the FVG and closes outside in direction
 if not na(fvgTop) and bar_index > 0
-    if dir == 1 and low <= fvgTop and close > fvgTop
+    if dir == 1 and l_ <= fvgTop and c_ > fvgTop
         fvgReact := true
-    if dir == -1 and high >= fvgBot and close < fvgBot
+    if dir == -1 and h_ >= fvgBot and c_ < fvgBot
         fvgReact := true
 
 aSweep = active
@@ -126,16 +131,16 @@ if bullSw or bearSw
     ifvgOk := false
 if active and not ifvgOk
     // Long: bearish FVG closed through upwards; short: bullish one downwards
-    if dir == 1 and not na(bfT) and bfBar >= swBar - win and close > bfT
+    if dir == 1 and not na(bfT) and bfBar >= swBar - win and c_ > bfT
         ifvgOk := true
-    if dir == -1 and not na(ufB) and ufBar >= swBar - win and close < ufB
+    if dir == -1 and not na(ufB) and ufBar >= swBar - win and c_ < ufB
         ifvgOk := true
 // check first, then remember this bar's FVG
 if bearFvg
-    bfT := low[2]
+    bfT := l_[2]
     bfBar := bar_index
 if bullFvg
-    ufB := high[2]
+    ufB := h_[2]
     ufBar := bar_index
 aIfvg = active and ifvgOk
 
@@ -170,9 +175,9 @@ htfEq() =>
     if ls.size() > 100
         ls.shift()
     [hs.size() > 0 ? hs.min() : na, ls.size() > 0 ? ls.max() : na]
-[eqHp, eqLp] = request.security(syminfo.tickerid, eqTf, htfEq(), lookahead = barmerge.lookahead_off)
+[eqHp, eqLp] = request.security(anaSym, eqTf, htfEq(), lookahead = barmerge.lookahead_off)
 // long: equal highs above still open; short: equal lows below
-aEq = dir == 1 ? (not na(eqHp) and eqHp > close) : dir == -1 ? (not na(eqLp) and eqLp < close) : false
+aEq = dir == 1 ? (not na(eqHp) and eqHp > c_) : dir == -1 ? (not na(eqLp) and eqLp < c_) : false
 
 // HTF swing point: nearest untaken swing high above (long) / swing low below (short) on swTf
 htfSwing(int k) =>
@@ -206,8 +211,8 @@ htfSwing(int k) =>
         if v < close
             dn := na(dn) ? v : math.max(dn, v)
     [up, dn]
-[swUp, swDn] = request.security(syminfo.tickerid, swTf, htfSwing(swStr), lookahead = barmerge.lookahead_off)
-aSwing = dir == 1 ? (not na(swUp) and swUp > close) : dir == -1 ? (not na(swDn) and swDn < close) : false
+[swUp, swDn] = request.security(anaSym, swTf, htfSwing(swStr), lookahead = barmerge.lookahead_off)
+aSwing = dir == 1 ? (not na(swUp) and swUp > c_) : dir == -1 ? (not na(swDn) and swDn < c_) : false
 
 // HTF order block on obTf: last up candle before a close below its low = bearish OB (long target above);
 // last down candle before a close above its high = bullish OB (short target below). Gone once price trades into it.
@@ -239,8 +244,8 @@ htfOb() =>
         if v < close
             dn := na(dn) ? v : math.max(dn, v)
     [up, dn]
-[obUp, obDn] = request.security(syminfo.tickerid, obTf, htfOb(), lookahead = barmerge.lookahead_off)
-aOb = dir == 1 ? (not na(obUp) and obUp > close) : dir == -1 ? (not na(obDn) and obDn < close) : false
+[obUp, obDn] = request.security(anaSym, obTf, htfOb(), lookahead = barmerge.lookahead_off)
+aOb = dir == 1 ? (not na(obUp) and obUp > c_) : dir == -1 ? (not na(obDn) and obDn < c_) : false
 
 // HTF FVG: nearest open FVG above (long target) or below (short target) price. Every open gap is kept, not only the
 // last one: a newer gap that fills must not hide an older one that is still open (found 07.12.2026 on ES 15m).
@@ -265,10 +270,10 @@ htfFvg() =>
     if dns.size() > 100
         dns.shift()
     [ups.size() > 0 ? ups.min() : na, dns.size() > 0 ? dns.max() : na]
-[u1, d1] = request.security(syminfo.tickerid, htf1, htfFvg(), lookahead = barmerge.lookahead_off)
-[u2, d2] = request.security(syminfo.tickerid, htf2, htfFvg(), lookahead = barmerge.lookahead_off)
-[u3, d3] = request.security(syminfo.tickerid, htf3, htfFvg(), lookahead = barmerge.lookahead_off)
-aHtfFvg = dir == 1 ? ((not na(u1) and u1 > close) or (not na(u2) and u2 > close) or (not na(u3) and u3 > close)) : dir == -1 ? ((not na(d1) and d1 < close) or (not na(d2) and d2 < close) or (not na(d3) and d3 < close)) : false
+[u1, d1] = request.security(anaSym, htf1, htfFvg(), lookahead = barmerge.lookahead_off)
+[u2, d2] = request.security(anaSym, htf2, htfFvg(), lookahead = barmerge.lookahead_off)
+[u3, d3] = request.security(anaSym, htf3, htfFvg(), lookahead = barmerge.lookahead_off)
+aHtfFvg = dir == 1 ? ((not na(u1) and u1 > c_) or (not na(u2) and u2 > c_) or (not na(u3) and u3 > c_)) : dir == -1 ? ((not na(d1) and d1 < c_) or (not na(d2) and d2 < c_) or (not na(d3) and d3 < c_)) : false
 
 // Session H/L: Asia and London, not yet taken
 sessHL(sess) =>
@@ -279,28 +284,28 @@ sessHL(sess) =>
     var bool hTaken = false
     var bool lTaken = false
     if inS and not wasIn
-        sH := high
-        sL := low
+        sH := h_
+        sL := l_
     else if inS
-        sH := math.max(sH, high)
-        sL := math.min(sL, low)
+        sH := math.max(sH, h_)
+        sL := math.min(sL, l_)
     wasIn := inS
     if inS
         hTaken := false
         lTaken := false
     else
-        hTaken := hTaken or high > sH
-        lTaken := lTaken or low < sL
+        hTaken := hTaken or h_ > sH
+        lTaken := lTaken or l_ < sL
     [sH, sL, hTaken, lTaken, inS]
 [aH, aL, aHt, aLt, aIn] = sessHL(sesAsia)
 [lH, lL, lHt, lLt, lIn] = sessHL(sesLdn)
-aSess = dir == 1 ? ((not aIn and not aHt and aH > close) or (not lIn and not lHt and lH > close)) : dir == -1 ? ((not aIn and not aLt and aL < close) or (not lIn and not lLt and lL < close)) : false
+aSess = dir == 1 ? ((not aIn and not aHt and aH > c_) or (not lIn and not lHt and lH > c_)) : dir == -1 ? ((not aIn and not aLt and aL < c_) or (not lIn and not lLt and lL < c_)) : false
 
 // SMT: one of the two markets makes a new high/low, the other does not
 [oH, oL, oRoot, oTk] = request.security(smtSym, timeframe.period, [high, low, syminfo.root, syminfo.ticker], lookahead = barmerge.lookahead_off)
-hhMe  = ta.highest(high, smtNew) > ta.highest(high, smtLen)[smtNew]
+hhMe  = ta.highest(h_, smtNew) > ta.highest(h_, smtLen)[smtNew]
 hhOt  = ta.highest(oH, smtNew) > ta.highest(oH, smtLen)[smtNew]
-llMe  = ta.lowest(low, smtNew) < ta.lowest(low, smtLen)[smtNew]
+llMe  = ta.lowest(l_, smtNew) < ta.lowest(l_, smtLen)[smtNew]
 llOt  = ta.lowest(oL, smtNew) < ta.lowest(oL, smtLen)[smtNew]
 var int smtBar = na
 var int smtDir = 0
@@ -308,11 +313,11 @@ var string smtTxt = ""
 if hhMe != hhOt
     smtBar := bar_index
     smtDir := -1
-    smtTxt := "▼ SHORT · " + (hhMe ? syminfo.root + " new high, " + oRoot + " not" : oRoot + " new high, " + syminfo.root + " not")
+    smtTxt := "▼ SHORT · " + (hhMe ? anaRoot + " new high, " + oRoot + " not" : oRoot + " new high, " + anaRoot + " not")
 if llMe != llOt
     smtBar := bar_index
     smtDir := 1
-    smtTxt := "▲ LONG · " + (llMe ? syminfo.root + " new low, " + oRoot + " not" : oRoot + " new low, " + syminfo.root + " not")
+    smtTxt := "▲ LONG · " + (llMe ? anaRoot + " new low, " + oRoot + " not" : oRoot + " new low, " + anaRoot + " not")
 smtOn = not na(smtBar) and bar_index - smtBar <= win
 
 // News: parse the events once; impact H (red), M (orange), G (grey, whole day)
@@ -344,14 +349,14 @@ if nT.size() > 0
         if nImp.get(i) != "G" and time <= ts and ts < time_close
             isNews := true
 if isNews
-    nwH := high
-    nwL := low
+    nwH := h_
+    nwL := l_
     nwHt := false
     nwLt := false
 else
-    nwHt := nwHt or high > nwH
-    nwLt := nwLt or low < nwL
-aNews = dir == 1 ? (not nwHt and nwH > close) : dir == -1 ? (not nwLt and nwL < close) : false
+    nwHt := nwHt or h_ > nwH
+    nwLt := nwLt or l_ < nwL
+aNews = dir == 1 ? (not nwHt and nwH > c_) : dir == -1 ? (not nwLt and nwL < c_) : false
 
 f(man, auto) => man or (useAuto and auto)
 // "15" -> "M15", "60" -> "H1", "D" -> "D"
@@ -411,7 +416,7 @@ if barstate.islast
                 newsLock := true
     scoreCol = newsLock ? cDim : n == 9 ? cOk : n >= 6 ? cWarn : cNo
     dirTxt = dir == 1 ? "  ▲ LONG" : dir == -1 ? "  ▼ SHORT" : ""
-    hdr(0, "TRADE CHECKLIST" + (newsLock ? "  ⛔ NO TRADE" : dirTxt), newsLock ? cNo : cAcc)
+    hdr(0, "TRADE CHECKLIST · " + anaTk + (newsLock ? "  ⛔ NO TRADE" : dirTxt), newsLock ? cNo : cAcc)
     wide(1, str.repeat("▰", n) + str.repeat("▱", 9 - n) + "  " + str.tostring(n) + "/9 · " + str.tostring(math.round(n / 9 * 100)) + "%", cHead, scoreCol, true)
     row(2, "Trade with bias", c1, false)
     row(3, "BE Level", c2, false)
@@ -430,7 +435,7 @@ if barstate.islast
     row(16, "HTF FVG · M15+", q6, useAuto)
     // SMT: green = matches the sweep direction, orange = against it, grey = none
     smtCol = not smtOn ? cDim : smtDir == dir ? cOk : cWarn
-    hdr(17, "▍SMT · " + syminfo.ticker + " vs " + oTk, cAcc)
+    hdr(17, "▍SMT · " + anaTk + " vs " + oTk, cAcc)
     wide(18, smtOn ? smtTxt + (dir == 0 ? "" : smtDir == dir ? " · matches" : " · against sweep") : "no SMT", smtOn ? color.new(smtCol, math.max(glass, 25)) : cRow, smtOn ? color.white : cDim, false)
     // News: red = lock window, grey = holiday (whole day, no lock)
     hdr(19, "▍NEWS · USD · Berlin", cAcc)

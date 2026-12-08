@@ -49,7 +49,9 @@ on light or beige chart backgrounds as well as dark ones.
 
 ## Trade Checklist [SDF] v1 — `trade-checklist.pine`
 
-An entry checklist as a table in the corner of the chart:
+An entry checklist as a table in the corner of the chart. Made to sit on the ES chart next to Ultimate on NQ: on ESZ2026 every
+auto check reads NQZ2026 (switch *Check the Nasdaq contract on an ES chart*).
+
 
 - **Setup** — trade with bias, BE level, sweep, displacement, leg FVG closed (IFVG), FVG reaction,
   FVG size, bar count. Manual ticks, plus automatic checks (marked ⚙) where a rule can be measured.
@@ -83,9 +85,16 @@ News list format, one event per line:
 
 ## Changes
 
-- **v1, update 8 (08.12.2026, Ultimate 9.0, Checklist 3.0)** — Ultimate is display only: signals, news lock, stats
-  table and JSON alerts removed; settings numbered 1 to 11, every group starts with an on/off switch (new master switches
-  for HTF equal highs/lows, HTF CISD and HTF order blocks). Checklist: SMT compares with the same contract month as the chart.
+Versions count from 1.0 on 08.12.2026 (TradingView's own counter keeps running).
+
+- **Version 1.0 (08.12.2026)** — Ultimate (TradingView 9.0): display only, settings numbered 1 to 11, every group starts with
+  an on/off switch. Checklist (TradingView 4.0): on an ES chart every auto check reads the Nasdaq contract of the same month
+  (ESZ2026 -> NQZ2026, MES -> MNQ), so Ultimate on NQ and the checklist on ES judge the same contract; SMT compares NQ with
+  the ES chart.
+
+Before 1.0:
+
+- **Checklist 3.0 (08.12.2026)** — SMT compares with the same contract month as the chart.
 - **v1, update 7 (08.12.2026, TradingView version 8.0)** — Ultimate: higher-timeframe EQH/EQL and waiting CISD labels ride at
   the last bar, so they stay in view.
 - **v1, update 6 (08.12.2026, TradingView version 7.0)** — Ultimate: order block labels sit at the right edge so they stay visible.

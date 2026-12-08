@@ -89,6 +89,8 @@ News list format, one event per line:
 
 ## Changes
 
+- **v1, update 7 (08.12.2026, TradingView version 8.0)** — Ultimate: higher-timeframe EQH/EQL and waiting CISD labels ride at
+  the last bar, so they stay in view.
 - **v1, update 6 (08.12.2026, TradingView version 7.0)** — Ultimate: order block labels sit at the right edge so they stay visible.
 - **v1, update 5 (08.12.2026, TradingView version 6.0)** — Ultimate: order blocks and iFVGs off by default; SMT compares with
   the partner index in the chart's own contract month (NQZ2026 with ESZ2026) instead of the continuous ES1!.

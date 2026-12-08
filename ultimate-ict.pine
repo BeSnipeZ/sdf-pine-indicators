@@ -956,13 +956,13 @@ eqHtf(bool on, string tf) =>
     string tag  = tfTag(tf)
     if show and not na(xH)
         hl.push(line.new(xHt, xH, time, xH, xloc = xloc.bar_time, extend = extend.right, color = eqHiCol, style = line.style_dashed))
-        hb.push(label.new(xHt, xH, tag + "EQH", xloc = xloc.bar_time, style = label.style_label_lower_left, color = color(na), textcolor = cisdCol, size = size.tiny))
+        hb.push(label.new(time, xH, tag + "EQH", xloc = xloc.bar_time, style = label.style_label_lower_left, color = color(na), textcolor = cisdCol, size = size.tiny))
         if hl.size() > eqhKeep
             hl.shift().delete()
             hb.shift().delete()
     if show and not na(xL)
         ll.push(line.new(xLt, xL, time, xL, xloc = xloc.bar_time, extend = extend.right, color = eqLoCol, style = line.style_dashed))
-        lb.push(label.new(xLt, xL, tag + "EQL", xloc = xloc.bar_time, style = label.style_label_upper_left, color = color(na), textcolor = cisdCol, size = size.tiny))
+        lb.push(label.new(time, xL, tag + "EQL", xloc = xloc.bar_time, style = label.style_label_upper_left, color = color(na), textcolor = cisdCol, size = size.tiny))
         if ll.size() > eqhKeep
             ll.shift().delete()
             lb.shift().delete()
@@ -981,6 +981,12 @@ eqHtf(bool on, string tf) =>
                     alert("Swept " + tag + "EQL " + str.tostring(ll.get(i).get_y1()), alert.freq_once_per_bar)
                 ll.remove(i).delete()
                 lb.remove(i).delete()
+    // labels ride at the last bar so they stay in view while the line runs right
+    if barstate.islast
+        for b in hb
+            b.set_x(time)
+        for b in lb
+            b.set_x(time)
 
 eqHtf(eq1On, eq1Tf)
 eqHtf(eq2On, eq2Tf)
@@ -1058,11 +1064,11 @@ pend(line ln, label lb, float y, int t, string txt, bool up, bool show) =>
         b := na
     else if na(l)
         l := line.new(t, y, time, y, xloc = xloc.bar_time, extend = extend.right, color = cisdCol, style = line.style_dotted)
-        b := label.new(t, y, txt, xloc = xloc.bar_time, style = up ? label.style_label_lower_left : label.style_label_upper_left, color = color(na), textcolor = cisdCol, size = size.tiny)
+        b := label.new(time, y, txt, xloc = xloc.bar_time, style = up ? label.style_label_lower_left : label.style_label_upper_left, color = color(na), textcolor = cisdCol, size = size.tiny)
     else
         l.set_xy1(t, y)
         l.set_xy2(time, y)
-        b.set_xy(t, y)
+        b.set_xy(time, y)
     [l, b]
 
 chHtf(bool on, string tf) =>

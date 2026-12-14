@@ -31,7 +31,7 @@ win     = input.int(30, "Window after sweep (bars)", group = g3)
 dispK   = input.float(1.5, "Displacement: body ≥ x ATR", group = g3)
 fvgK    = input.float(0.3, "FVG size: ≥ x ATR", group = g3)
 maxBars = input.int(15, "Bar count: sweep to now ≤", group = g3)
-eqTol   = input.float(0.1, "Equal H/L: tolerance x ATR", group = g3)
+eqTol   = input.float(0.05, "Equal H/L: tolerance x ATR", step = 0.01, group = g3)
 htf1    = input.timeframe("60", "HTF FVG 1", group = g3)
 htf2    = input.timeframe("240", "HTF FVG 2", group = g3)
 sesAsia = input.session("2000-0000", "Asia (NY time)", group = g3)
@@ -396,7 +396,6 @@ cNo     = input.color(#ff4d5e, "", inline = "COL", group = g6)
 showTg  = input.bool(true, "Show targets", group = g6)
 showSmt = input.bool(true, "Show SMT", group = g6)
 showNw  = input.bool(true, "Show news", tooltip = "Hidden news still lock the title around H/M events.", group = g6)
-showSg  = input.bool(true, "Show signature", group = g6)
 mono  = font.family_monospace
 tint(c) => color.new(c, math.min(glass + 35, 92))
 
@@ -491,9 +490,8 @@ if barstate.islast
             shown += 1
         if shown == 0
             wide(20, nT.size() > 0 ? "⚠ list outdated, enter the new week" : "no events, update the list", cRow, nT.size() > 0 ? cWarn : cDim, false)
-    // signature
-    if showSg
-        wide(26, "SDF. · Sense. Decide. Function.", cHead, color.new(#f472b6, 10), false)
+    // signature, always shown as the last row
+    wide(26, "SDF. · Sense. Decide. Function.", cHead, color.new(#f472b6, 10), false)
 
 // target levels in the data window, so every auto check can be read and verified
 plot(eqHp, "EQH (eq TF)", display = display.data_window)

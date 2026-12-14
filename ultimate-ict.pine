@@ -119,7 +119,7 @@ color  fvgBear = input.color(color.new(#F23645, 90), "Bearish", inline = "FC", g
 bool tfOk = timeframe.in_seconds() <= timeframe.in_seconds(tfLimit)
 int  tfMs = timeframe.in_seconds() * 1000
 
-// ───────────── Liquidity pool: every level that can be swept (logic only; drawings live with each study)
+// ───────────── Equal highs/lows on the chart (logic only): each with its line, deleted once price trades through
 type Liq
     float  price
     bool   isHigh
@@ -156,7 +156,6 @@ kz(bool on, string name, string sess, color col) =>
     var float lo = na
     bool  isIn    = on and not na(time(timeframe.period, sess, TZ))
     bool  started = isIn and not isIn[1]
-    bool  ended   = not isIn and isIn[1]
     bool  draw    = on and tfOk
     color c0      = color.new(col, 0)
     if started
@@ -233,25 +232,12 @@ kz(bool on, string name, string sess, color col) =>
                 alert("Broke " + name + " Low", alert.freq_once_per_bar)
             if hasLb
                 loLb.get(0).set_style(label.style_label_up)
-    [ended, hi, lo]
 
-[aEnd, aHi, aLo] = kz(aOn, aTxt, aSes, aCol)
-[lEnd, lHi, lLo] = kz(lOn, lTxt, lSes, lCol)
-[mEnd, mHi, mLo] = kz(mOn, mTxt, mSes, mCol)
-[nEnd, nHi, nLo] = kz(nOn, nTxt, nSes, nCol)
-[pEnd, pHi, pLo] = kz(pOn, pTxt, pSes, pCol)
-
-// a finished session's high and low join the pool
-pivot(bool ended, float hi, float lo, string name) =>
-    if ended
-        addLiq(hi, true, name + " High")
-        addLiq(lo, false, name + " Low")
-
-pivot(aEnd, aHi, aLo, aTxt)
-pivot(lEnd, lHi, lLo, lTxt)
-pivot(mEnd, mHi, mLo, mTxt)
-pivot(nEnd, nHi, nLo, nTxt)
-pivot(pEnd, pHi, pLo, pTxt)
+kz(aOn, aTxt, aSes, aCol)
+kz(lOn, lTxt, lSes, lCol)
+kz(mOn, mTxt, mSes, mCol)
+kz(nOn, nTxt, nSes, nCol)
+kz(pOn, pTxt, pSes, pCol)
 
 // ───────────── Previous day / week / month (TFO: lines run to the current bar, they do not stop when hit)
 [dH, dL]   = request.security(syminfo.tickerid, "D", [high[1], low[1]], lookahead = barmerge.lookahead_on)
@@ -265,9 +251,6 @@ period(bool isNew, float h, float l, string tag, color col, bool on, bool mid) =
     var array<label> hB = array.new<label>()
     var array<label> lB = array.new<label>()
     var array<label> mB = array.new<label>()
-    if isNew and on
-        addLiq(h, true, "P" + tag + "H")
-        addLiq(l, false, "P" + tag + "L")
     if on and tfOk
         if hL.size() > 0
             hL.get(0).set_x2(bar_index)
@@ -354,26 +337,17 @@ mark("0930-0931", opCol1, "NY Open", stCol1)
 mark("1200-1201", opCol2, "Midday", stCol2)
 mark("1600-1601", opCol3, "Close", stCol3)
 
-// ───────────── Sweeps: check this bar against every level known at its open
-bool   buyTaken  = false
-bool   sellTaken = false
-string takenTxt  = ""
-int    nPool = pool.size()
+// ───────────── Taken equal highs/lows: check this bar against every level known at its open
+int nPool = pool.size()
 if nPool > 0
     for i = nPool - 1 to 0
         Liq l = pool.get(i)
         if l.isHigh ? high > l.price : low < l.price
-            if l.isHigh
-                buyTaken := true
-            else
-                sellTaken := true
-            if str.length(takenTxt) < 40
-                takenTxt := takenTxt == "" ? l.name : takenTxt + " " + l.name
             if l.name == "EQH"
                 eqhSet.remove(l.price)
             else if l.name == "EQL"
                 eqlSet.remove(l.price)
-            // OutofOptions deletes a taken equal level; the other pool entries carry no line
+            // OutofOptions deletes a taken equal level
             l.ln.delete()
             pool.remove(i)
 
@@ -573,7 +547,7 @@ gapsFor(f4On, f4Tf, fvgName(f4Tf))
 gapsFor(f5On, f5Tf, fvgName(f5Tf))
 
 // ───────────── Equal highs/lows, ported from OutofOptions. Known only at this close, so they join the pool after
-// the sweep check of this bar.
+// the taken check of this bar.
 type Pt
     float price
     int   t
@@ -640,6 +614,9 @@ bool   smtLbl  = input.bool(true, "Show labels", group = GM)
 [oH, oL] = request.security(smtSym, timeframe.period, [high, low], lookahead = barmerge.lookahead_off)
 string smtName = array.get(str.split(smtSym, ":"), array.size(str.split(smtSym, ":")) - 1)
 float smtPh = ta.pivothigh(high, smtLen, smtLen)
+// partner extreme over the pivot window: its swing may sit a bar or two off this chart's (13.12.2026)
+float oHw = ta.highest(oH, 2 * smtLen + 1)
+float oLw = ta.lowest(oL, 2 * smtLen + 1)
 float smtPl = ta.pivotlow(low, smtLen, smtLen)
 var float spH = na
 var float spOH = na
@@ -656,7 +633,7 @@ smtDraw(int b1, float p1, int b2, float p2, bool bear) =>
         smtLines.shift().delete()
         smtLbls.shift().delete()
 if smtOn and not na(smtPh)
-    float o = oH[smtLen]
+    float o = oHw
     if not na(spH) and not na(o) and not na(spOH) and ((smtPh > spH and o <= spOH) or (smtPh <= spH and o > spOH))
         smtDraw(spHB, spH, bar_index - smtLen, smtPh, true)
         alert("SMT short (" + smtName + ") at highs", alert.freq_once_per_bar_close)
@@ -664,7 +641,7 @@ if smtOn and not na(smtPh)
     spOH := o
     spHB := bar_index - smtLen
 if smtOn and not na(smtPl)
-    float o = oL[smtLen]
+    float o = oLw
     if not na(spL) and not na(o) and not na(spOL) and ((smtPl < spL and o >= spOL) or (smtPl >= spL and o < spOL))
         smtDraw(spLB, spL, bar_index - smtLen, smtPl, false)
         alert("SMT long (" + smtName + ") at lows", alert.freq_once_per_bar_close)
@@ -700,7 +677,18 @@ if rngLive and (inRng or (close <= rngBox.get_top() and close >= rngBox.get_bott
         rngBox.set_bottom(math.min(rngBox.get_bottom(), rngLo))
 else
     rngLive := false
-    if inRng
+    // 13.12.2026: a range that restarts right after a short poke out was drawn as 2-3 overlapping boxes. A new
+    // window that starts inside the last box and shares at least half its height with it continues that box.
+    bool rngJoin = false
+    if inRng and not na(rngBox)
+        float ov = math.min(rngHi, rngBox.get_top()) - math.max(rngLo, rngBox.get_bottom())
+        rngJoin := bar_index - rngLen + 1 <= rngBox.get_right() + 1 and ov >= 0.5 * math.min(rngHi - rngLo, rngBox.get_top() - rngBox.get_bottom())
+    if rngJoin
+        rngLive := true
+        rngBox.set_right(bar_index)
+        rngBox.set_top(math.max(rngBox.get_top(), rngHi))
+        rngBox.set_bottom(math.min(rngBox.get_bottom(), rngLo))
+    else if inRng
         rngLive := true
         rngBox := box.new(bar_index - rngLen + 1, rngHi, bar_index, rngLo, border_color = color.new(rngCol, math.max(0, color.t(rngCol) - 45)), border_width = lnW, bgcolor = rngCol)
         rngBoxes.push(rngBox)
@@ -727,7 +715,7 @@ string eq3Tf = input.timeframe("240", "Timeframe 3", inline = "E3", group = GEH)
 bool   eq4On = input.bool(true, "", inline = "E4", group = GEH)
 string eq4Tf = input.timeframe("D", "Timeframe 4", inline = "E4", group = GEH)
 int    eqhKeep = input.int(4, "Keep last (each side, per timeframe)", minval = 1, group = GEH)
-float  eqhTol  = input.float(0.1, "Tolerance x ATR", minval = 0, step = 0.05, group = GEH)
+float  eqhTol  = input.float(0.05, "Tolerance x ATR", minval = 0, step = 0.01, tooltip = "13.12.2026: 0.1 marked daily highs 45-50 points apart as equal; 0.05 is about 6 points on a 1h NQ chart", group = GEH)
 string eqhSty  = input.string("Dashed", "Line style", options = ["Solid", "Dashed", "Dotted"], group = GEH)
 bool   eqhLbl  = input.bool(true, "Show labels", group = GEH)
 
@@ -1001,9 +989,7 @@ obDraw(obHOn and ob2On, ob2Tf)
 obDraw(obHOn and ob3On, ob3Tf)
 obDraw(obHOn and ob4On, ob4Tf)
 
-// ───────────── Signature
-bool   showSig = input.bool(true, "Show signature", inline = "SG", group = "11 · Signature")
-string sigPos  = input.string("Bottom center", "", options = ["Bottom center", "Bottom right", "Bottom left", "Top center", "Top right", "Top left"], inline = "SG", group = "11 · Signature")
-if showSig and barstate.islast
-    var table sg = table.new(sigPos == "Bottom right" ? position.bottom_right : sigPos == "Bottom left" ? position.bottom_left : sigPos == "Top center" ? position.top_center : sigPos == "Top right" ? position.top_right : sigPos == "Top left" ? position.top_left : position.bottom_center, 1, 1)
+// ───────────── Signature (always shown, bottom center)
+if barstate.islast
+    var table sg = table.new(position.bottom_center, 1, 1)
     sg.cell(0, 0, "SDF. · Sense. Decide. Function.", text_color = color.new(#9d174d, 25), text_size = size.small, text_formatting = text.format_bold)

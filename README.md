@@ -31,8 +31,8 @@ in the order the parts appear, and every group starts with its own on/off switch
 
 **Every look is adjustable.** *0 · General* sets the text size of every label (Tiny / Small / Normal / Large), the line
 width of every line and the label text colour. Each part has its own colours, a line style (solid / dashed / dotted)
-where it draws lines and a switch for its labels; opening lines and timestamps have one colour each, and the signature
-can be moved or hidden.
+where it draws lines and a switch for its labels; opening lines and timestamps have one colour each. The SDF signature
+always sits at the bottom center.
 
 **Higher-timeframe levels** (each on up to four timeframes, one switch each) have a master switch per group plus one switch per timeframe:
 
@@ -78,7 +78,8 @@ auto check reads NQZ2026 (switch *Check the Nasdaq contract on an ES chart*).
 - **News** — USD events (Berlin time, same format as ForexFactory), a red lock window before and after
   high and medium impact events, holidays in grey.
 - **Style** — position, text size (tiny to large), glass transparency, colours for headings, met and not met, and a
-  switch for each section (targets, SMT, news, signature). Hidden news still lock the title around H/M events.
+  switch for each section (targets, SMT, news). Hidden news still lock the title around H/M events. The SDF signature
+  is always the last row.
 
 News list format, one event per line:
 
@@ -94,6 +95,13 @@ News list format, one event per line:
 
 Versions count from 1.0 on 08.12.2026 (TradingView's own counter keeps running).
 
+- **Version 1.3 (14.12.2026)** — Ultimate (TradingView 12.0) and Checklist (TradingView 7.0): the SDF signature is always
+  shown at the bottom; its on/off and position inputs are gone. Ultimate: unused internal code removed (session and
+  period levels were collected for sweeps the public version never shows). Drawings unchanged.
+- **Version 1.2 (13.12.2026)** — Ultimate (TradingView 11.0): a range that restarts after a short poke out is one
+  consolidation box instead of 2-3 overlapping ones; SMT compares with the partner's extreme over the pivot window, so a
+  swing one or two bars off still counts; higher-timeframe equal highs/lows tolerance 0.1 -> 0.05 x ATR. Checklist
+  (TradingView 6.0): equal highs/lows tolerance 0.1 -> 0.05 x ATR.
 - **Version 1.1 (08.12.2026)** — Ultimate (TradingView 10.0): new group *0 · General* (text size, line width, label
   text colour), line styles, colours and label switches for every part, signature position. Checklist (TradingView 5.0):
   section switches, colours, large text. Logic unchanged in both.

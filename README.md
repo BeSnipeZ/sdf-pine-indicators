@@ -16,7 +16,7 @@ Every part can be switched on and off on its own, like the originals.
 |---|---|---|
 | Killzone boxes (Asia, London, NY AM, NY lunch, NY PM) | ICT Killzones & Pivots [TFO] | *Killzones → Show boxes* |
 | Session pivots, day / week / month high, low, mid | ICT Killzones & Pivots [TFO] | *Pivots & levels* |
-| Opening prices and timestamps NY Open (09:30) / Midday (12:00) / Close (16:00) | ICT Killzones & Pivots [TFO] | *Opening prices*, *Timestamps* |
+| Opening prices and timestamps NY Open (09:30) / Midday (12:00) / Close (16:00) / Midnight (00:00, off by default) | ICT Killzones & Pivots [TFO] | *Opening prices*, *Timestamps* |
 | Equal highs / lows | Equal Highs and Lows (OutofOptions) | *Show equal highs/lows* |
 | Equal highs / lows from higher timeframes (M30, H1, H4, D by default), e.g. on a 1-minute chart | new | *Equal highs & lows (HTF)* |
 | CISD levels | MSL- CISD | *CISD → Show levels* |
@@ -95,6 +95,9 @@ News list format, one event per line:
 
 Versions count from 1.0 on 08.12.2026 (TradingView's own counter keeps running).
 
+- **Version 1.4 (29.12.2026)** — Ultimate (TradingView 13.0): each opening line has its own switch, and a midnight open
+  line (00:00 New York time, off by default) is new. Checklist (TradingView 8.0): *FVG reaction* no longer ticks on the
+  bar that creates the gap; it needs a later bar that taps the gap and closes outside it.
 - **Version 1.3 (14.12.2026)** — Ultimate (TradingView 12.0) and Checklist (TradingView 7.0): the SDF signature is always
   shown at the bottom; its on/off and position inputs are gone. Ultimate: unused internal code removed (session and
   period levels were collected for sweeps the public version never shows). Drawings unchanged.

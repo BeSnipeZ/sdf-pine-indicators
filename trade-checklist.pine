@@ -2,7 +2,7 @@
 // This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
 // © BeSnipeZ · SDF. — Sense. Decide. Function.
 //
-// Trade Checklist v1.1 — an ICT entry checklist as a table: manual ticks plus automatic checks (sweep, displacement,
+// Trade Checklist v1.2 — an ICT entry checklist as a table: manual ticks plus automatic checks (sweep, displacement,
 // inverted leg FVG, FVG reaction, FVG size, bar count, targets), SMT against a second index and a USD news list
 // with a lock window. Display only; it places no orders.
 indicator("Trade Checklist [SDF] v1", "Checklist", overlay = true)
@@ -97,6 +97,13 @@ if bullSw or bearSw
 body = math.abs(c_ - o_)
 if active and body >= dispK * atr and math.sign(c_ - o_) == dir
     dispOk := true
+// Reaction: price taps the FVG and closes outside in direction.
+// Checked before this bar's own gap is stored: the bar that creates a gap touches its edge by definition.
+if not na(fvgTop) and bar_index > 0
+    if dir == 1 and l_ <= fvgTop and c_ > fvgTop
+        fvgReact := true
+    if dir == -1 and h_ >= fvgBot and c_ < fvgBot
+        fvgReact := true
 // FVG in sweep direction
 bullFvg = l_ > h_[2]
 bearFvg = h_ < l_[2]
@@ -108,12 +115,6 @@ if active and dir == -1 and bearFvg
     fvgTop := l_[2]
     fvgBot := h_
     fvgReact := false
-// Reaction: price taps the FVG and closes outside in direction
-if not na(fvgTop) and bar_index > 0
-    if dir == 1 and l_ <= fvgTop and c_ > fvgTop
-        fvgReact := true
-    if dir == -1 and h_ >= fvgBot and c_ < fvgBot
-        fvgReact := true
 
 aSweep = active
 aDisp  = active and dispOk
@@ -397,7 +398,6 @@ showTg  = input.bool(true, "Show targets", group = g6)
 showSmt = input.bool(true, "Show SMT", group = g6)
 showNw  = input.bool(true, "Show news", tooltip = "Hidden news still lock the title around H/M events.", group = g6)
 mono  = font.family_monospace
-tint(c) => color.new(c, math.min(glass + 35, 92))
 
 var t = table.new(pos, 2, 27, frame_color = color.new(#ffffff, 65), frame_width = 1, border_color = cEdge, border_width = 1)
 hdr(r, txt, col) =>

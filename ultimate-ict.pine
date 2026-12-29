@@ -314,13 +314,13 @@ if barstate.islast
             a.set_text(txt)
 
 // ───────────── Opening prices and timestamps, most recent only (TFO)
-mark(string sess, color col, string txt, color vCol) =>
+mark(bool on, string sess, color col, string txt, color vCol) =>
     var line  oLn = na
     var label oLb = na
     var line  vLn = na
     bool t     = not na(time(timeframe.period, sess, TZ))
     bool first = t and not t[1]
-    if showOpen and tfOk
+    if on and showOpen and tfOk
         if first
             oLn.delete()
             oLb.delete()
@@ -329,13 +329,9 @@ mark(string sess, color col, string txt, color vCol) =>
         if not t and not na(oLn)
             oLn.set_x2(bar_index)
             oLb.set_x(bar_index)
-    if showStamp and tfOk and first
+    if on and showStamp and tfOk and first
         vLn.delete()
         vLn := line.new(bar_index, high * 1.0001, bar_index, low, extend = extend.both, color = vCol, style = line.style_dotted, width = lnW)
-
-mark("0930-0931", opCol1, "NY Open", stCol1)
-mark("1200-1201", opCol2, "Midday", stCol2)
-mark("1600-1601", opCol3, "Close", stCol3)
 
 // ───────────── Taken equal highs/lows: check this bar against every level known at its open
 int nPool = pool.size()
@@ -942,6 +938,18 @@ int    obKeep = input.int(3, "Keep last (each side, per timeframe)", minval = 1,
 color  obBull = input.color(color.new(#2962FF, 85), "Bullish", inline = "OC", group = GOB)
 color  obBear = input.color(color.new(#FF9800, 85), "Bearish", inline = "OC", group = GOB)
 bool   obLbl  = input.bool(true, "Show labels", group = GOB)
+
+// Declared last on purpose: TradingView numbers inputs in this order, so charts keep their saved settings
+bool  mkOn1  = input.bool(true, "NY Open", inline = "MK", group = GP)
+bool  mkOn2  = input.bool(true, "Midday", inline = "MK", group = GP)
+bool  mkOn3  = input.bool(true, "Close", inline = "MK", group = GP)
+bool  mkOn4  = input.bool(false, "Midnight", inline = "MK", group = GP)
+color opCol4 = input.color(#7E57C2, "", inline = "MK", tooltip = "Which of the opening price and timestamp lines to draw. NY time: 09:30, 12:00, 16:00 and 00:00 (midnight open).", group = GP)
+
+mark(mkOn1, "0930-0931", opCol1, "NY Open", stCol1)
+mark(mkOn2, "1200-1201", opCol2, "Midday", stCol2)
+mark(mkOn3, "1600-1601", opCol3, "Close", stCol3)
+mark(mkOn4, "0000-0001", opCol4, "Midnight", opCol4)
 
 obHtf() =>
     float bTop = na
